@@ -1,6 +1,6 @@
 # 本机部分方法复现
 
-目的：以 hnswlib 为基础，独立简化复现 VSAG §3.2 的有效邻居筛选与步长预取。环境配置、依赖和原生 Ubuntu 运行命令见 [项目 README](../README.md)。接续助手先读 [CONTINUE_HERE.md](../CONTINUE_HERE.md)。
+本目录保留已有实验：以 hnswlib 为基础，独立简化复现 VSAG §3.2 的有效邻居筛选与步长预取，以及独立 VSAG 原版示例。它们提供已有结果与环境基础，不代表当前重排后副本选择方案已实现。环境配置、依赖和原生 Ubuntu 运行命令见 [环境与运行指南](环境与运行指南.md)。当前研究见 [主线设计](../notes/HGraph重排与邻居副本_研究思路.md)，接续助手先读 [CONTINUE_HERE.md](../CONTINUE_HERE.md)。
 
 ## 代码与目录
 
