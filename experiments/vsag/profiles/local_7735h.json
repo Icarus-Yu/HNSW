@@ -1,0 +1,21 @@
+{
+  "profile_name": "local_7735h",
+  "description": "Local development laptop: AMD Ryzen 7 7735H, native Ubuntu 24.04, 16 MiB shared L3",
+  "cpu_bind": {
+    "tool": "taskset",
+    "cores": "2"
+  },
+  "l3_cache": {
+    "size_bytes": 16777216,
+    "line_bytes": 64,
+    "topology": "single_shared_l3_ccx"
+  },
+  "perf_events": [
+    "cycles",
+    "instructions",
+    "cache-misses",
+    "ls_dmnd_fills_from_sys.mem_io_local"
+  ],
+  "default_build_threads": 1,
+  "data_dir_env": "HNSW_DATA_DIR"
+}

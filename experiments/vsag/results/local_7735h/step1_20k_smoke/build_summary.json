@@ -1,0 +1,14 @@
+{
+  "dataset": "synthetic_20k",
+  "variant": "hgraph_sq8_baseline",
+  "quantization": "sq8",
+  "n": 20000,
+  "nq": 300,
+  "dim": 128,
+  "topk": 10,
+  "max_degree": 26,
+  "ef_construction": 100,
+  "build_threads": 1,
+  "build_seconds": 7.1902264,
+  "index_mem_bytes": 256141038
+}

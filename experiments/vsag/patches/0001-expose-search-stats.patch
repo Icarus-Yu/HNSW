@@ -1,0 +1,53 @@
+diff --git a/src/impl/basic_searcher.cpp b/src/impl/basic_searcher.cpp
+index 0a1dd98..2d7af26 100644
+--- a/src/impl/basic_searcher.cpp
++++ b/src/impl/basic_searcher.cpp
+@@ -19,6 +19,30 @@
+ 
+ #include "utils/linear_congruential_generator.h"
+ #include "utils/standard_heap.h"
++
++extern "C" {
++namespace {
++thread_local uint64_t g_tl_dist_cmp = 0;
++thread_local uint64_t g_tl_hops = 0;
++}  // namespace
++
++__attribute__((visibility("default"))) void
++vsag_exp_reset_search_stats() {
++    g_tl_dist_cmp = 0;
++    g_tl_hops = 0;
++}
++
++__attribute__((visibility("default"))) void
++vsag_exp_get_search_stats(uint64_t* dist_cmp, uint64_t* hops) {
++    if (dist_cmp != nullptr) {
++        *dist_cmp = g_tl_dist_cmp;
++    }
++    if (hops != nullptr) {
++        *hops = g_tl_hops;
++    }
++}
++}
++
+ namespace vsag {
+ 
+ BasicSearcher::BasicSearcher(const IndexCommonParam& common_param, MutexArrayPtr mutex_array)
+@@ -223,6 +247,8 @@ BasicSearcher::search_impl(const GraphInterfacePtr& graph,
+         }
+     }
+ 
++    g_tl_dist_cmp += dist_cmp;
++    g_tl_hops += hops;
+     return top_candidates;
+ }
+ 
+@@ -340,6 +366,8 @@ BasicSearcher::search_impl(const GraphInterfacePtr& graph,
+         }
+     }
+ 
++    g_tl_dist_cmp += dist_cmp;
++    g_tl_hops += hops;
+     return top_candidates;
+ }
+ 
