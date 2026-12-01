@@ -1,0 +1,17 @@
+[data] Loaded GT from /home/hualuck7/Desktop/HNSW/experiments/data/sift1m/sift_gt_test_9000.ivecs
+[2026-12-01 15:17:16.488] [info] hgraph Deserialize cost 821.330ms
+[index] Loaded serialized index from /home/hualuck7/Desktop/HNSW/experiments/data/sift1m/sift1m_sq8_m32_efc200.vsag in 0.821771s
+
+ Performance counter stats for '/home/hualuck7/Desktop/HNSW/experiments/build/vsag/bench_hgraph --mode fvecs --dataset-name sift1m --variant hgraph_sq8_baseline --quantization sq8 --n 0 --nq 0 --query-offset 0 --dim 128 --seed 20261109 --max-degree 32 --ef-construction 200 --build-threads 8 --profile-ef 100 --warmup 1 --csv-out /home/hualuck7/Desktop/HNSW/experiments/vsag/results/local_7735h/step1_sift1m_test9k/perf_ef100.csv --base /home/hualuck7/Desktop/HNSW/experiments/data/sift1m/sift_base.fvecs --query /home/hualuck7/Desktop/HNSW/experiments/data/sift1m/sift_query_test_9000.fvecs --gt /home/hualuck7/Desktop/HNSW/experiments/data/sift1m/sift_gt_test_9000.ivecs --load-index /home/hualuck7/Desktop/HNSW/experiments/data/sift1m/sift1m_sq8_m32_efc200.vsag':
+
+    23,808,044,699      cycles                                                                
+    24,105,032,641      instructions                     #    1.01  insn per cycle            
+       231,871,708      cache-misses                                                          
+        22,255,399      ls_dmnd_fills_from_sys.mem_io_local                                      
+
+       5.452952567 seconds time elapsed
+
+       4.216567000 seconds user
+       0.944989000 seconds sys
+
+

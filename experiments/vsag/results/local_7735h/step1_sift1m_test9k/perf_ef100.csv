@@ -1,0 +1,2 @@
+dataset,variant,quantization,max_degree,ef_construction,ef_search,repeat,n,nq,dim,topk,recall_at_k,qps,mean_us,p50_us,p95_us,mean_dist_cmp,mean_hops,index_mem_bytes
+sift1m,hgraph_sq8_baseline,sq8,32,200,100,0,1000000,9000,128,10,0.973555556,4617.90512,216.548407,219.021,272.14,1853.61822,112.265889,295133366

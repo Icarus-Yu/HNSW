@@ -22,8 +22,8 @@
 - [x] **文献调研与相关工作核查**：完成 2022 Graph Reordering、VSAG（PVLDB'25）、KBest、SymphonyQG、AiSAQ 等对比与定位。
 - [x] **定题方案落地**：确定 M1（静态布局）/ M2（轨迹启发式）/ M3（事件级轨迹回放缓存风险—收益模型）递进框架。
 - [x] **基础环境与项目清理**：VSAG v0.15.0 在原生 Ubuntu 24.04 编译通过并跑通原版 `101_index_hnsw`、`103_index_hgraph` 功能示例；完成 `hnswlib` 冒烟实验归档与缓存清理。
-- [ ] **Step 0：环境摸底与数据集准备**
-- [ ] **Step 1：HGraph/SQ8 批量评测基线**
+- [x] **Step 0：环境摸底与数据集准备**：确认 Ryzen 7 7735H（单共享 `16 MiB` L3、AVX2/FMA）与 AMD `perf` 事件（`cycles`、`instructions`、`cache-misses`、`ls_dmnd_fills_from_sys.mem_io_local`）；已下载校验 `SIFT1M` 并切分 `100K` 子集、采样集（1,000 条）与独立测试集（9,000 条）。
+- [x] **Step 1：HGraph/SQ8 批量评测基线**：完成 [bench_hgraph.cpp](experiments/vsag/bench_hgraph.cpp) 与 [run_bench.py](experiments/vsag/run_bench.py)，跑通 `20K` 冒烟、`SIFT-100K` 及 `SIFT1M`（`max_degree=32, ef_construction=200`）原版基线曲线并缓存静态索引。
 - [ ] **Step 2（前置核心验证）：PRS 负收益与“副本抢占”归因实证**
 - [ ] **Step 3：主存储图重排底座 + 一致性校验**
 - [ ] **Step 4：M1 → M2 → M3 副本选择实现与全组硬件验证**

@@ -1,0 +1,4 @@
+[data] Computing exact top-10 GT for 100000x128 (9000 queries)...
+[data] Saved computed GT to /home/hualuck7/Desktop/HNSW/experiments/data/sift1m/sift_100k_gt_test_9000.ivecs
+[index] Built HGraph (100000 elements) in 23.853s, memory=282415618 bytes
+[index] Saved serialized index to /home/hualuck7/Desktop/HNSW/experiments/data/sift1m/sift100k_sq8_m32_efc200.vsag
