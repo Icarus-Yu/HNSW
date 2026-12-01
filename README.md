@@ -13,6 +13,7 @@
 | [论文与源码对照](notes/VSAG论文问题_源码对照与实验复现.md) | VSAG 机制、2022 图重排与 KBest 对照、固定版本与源码入口。 |
 | [相关工作核查](notes/重排后副本选择_热度与布局相关工作核查_2026-11-23.md) | DiskANN、Starling、RED-ANNS、GoVector、AiSAQ、SymphonyQG 等贡献边界。 |
 | [文档导航](notes/README.md) | 当前主线、论文精读与归档的分类入口。 |
+| [项目结构与工程说明](notes/项目结构与工程说明.md) | **`research` 分支工程指南**：目录文件说明、后续重点改造文件及 `main` 安全同步规范。 |
 
 ## 当前进度摘要
 

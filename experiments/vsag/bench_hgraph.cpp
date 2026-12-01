@@ -21,6 +21,11 @@ void
 vsag_exp_reset_search_stats();
 void
 vsag_exp_get_search_stats(uint64_t* dist_cmp, uint64_t* hops);
+void
+vsag_exp_get_search_stats_v2(uint64_t* dist_cmp,
+                             uint64_t* hops,
+                             uint64_t* replica_hits,
+                             uint64_t* replica_fallbacks);
 }
 
 namespace {
@@ -59,6 +64,11 @@ struct BenchConfig {
     std::string save_ids_dir;
     std::string csv_out;
     std::string summary_json;
+    bool build_only = false;
+
+    std::string replica_mode = "none";
+    double replica_delta = 0.0;
+    uint32_t replica_align = 64;
 };
 
 struct DatasetBundle {
@@ -319,17 +329,23 @@ load_dataset(const BenchConfig& cfg) {
         return data;
     }
     if (cfg.mode == "fvecs") {
-        if (cfg.base_path.empty() || cfg.query_path.empty()) {
-            throw std::runtime_error("fvecs mode requires --base and --query");
+        if (cfg.base_path.empty()) {
+            throw std::runtime_error("fvecs mode requires --base");
         }
         int64_t base_dim = 0;
-        int64_t query_dim = 0;
         data.base = load_fvecs(cfg.base_path, 0, cfg.n, base_dim, data.n);
+        data.dim = base_dim;
+        if (cfg.build_only) {
+            return data;
+        }
+        if (cfg.query_path.empty()) {
+            throw std::runtime_error("fvecs mode requires --query unless --build-only");
+        }
+        int64_t query_dim = 0;
         data.queries = load_fvecs(cfg.query_path, cfg.query_offset, cfg.nq, query_dim, data.nq);
         if (base_dim != query_dim) {
             throw std::runtime_error("Base and query dimensions mismatch");
         }
-        data.dim = base_dim;
         if (!cfg.gt_path.empty() && std::filesystem::exists(cfg.gt_path)) {
             data.truth = load_ivecs_gt(cfg.gt_path, cfg.query_offset, data.nq, data.k);
             std::cerr << "[data] Loaded GT from " << cfg.gt_path << "\n";
@@ -404,6 +420,10 @@ parse_args(int argc, char** argv) {
         else if (arg == "--save-ids-dir") cfg.save_ids_dir = next();
         else if (arg == "--csv-out") cfg.csv_out = next();
         else if (arg == "--summary-json") cfg.summary_json = next();
+        else if (arg == "--build-only") cfg.build_only = true;
+        else if (arg == "--replica-mode") cfg.replica_mode = next();
+        else if (arg == "--replica-delta") cfg.replica_delta = std::stod(next());
+        else if (arg == "--replica-align") cfg.replica_align = static_cast<uint32_t>(std::stoul(next()));
         else throw std::runtime_error("Unknown argument: " + arg);
     }
     return cfg;
@@ -471,6 +491,37 @@ main(int argc, char** argv) try {
     if (index->GetNumElements() != data.n) {
         throw std::runtime_error("Index element count mismatch");
     }
+    if (cfg.build_only) {
+        if (!cfg.summary_json.empty()) {
+            std::filesystem::create_directories(std::filesystem::path(cfg.summary_json).parent_path());
+            std::ofstream s_out(cfg.summary_json);
+            s_out << "{\n"
+                  << "  \"dataset\": \"" << cfg.dataset_name << "\",\n"
+                  << "  \"variant\": \"" << cfg.variant << "\",\n"
+                  << "  \"quantization\": \"" << cfg.quantization << "\",\n"
+                  << "  \"n\": " << data.n << ",\n"
+                  << "  \"dim\": " << data.dim << ",\n"
+                  << "  \"max_degree\": " << cfg.max_degree << ",\n"
+                  << "  \"ef_construction\": " << cfg.ef_construction << ",\n"
+                  << "  \"build_threads\": " << cfg.build_threads << ",\n"
+                  << "  \"build_seconds\": " << std::setprecision(9) << build_seconds << ",\n"
+                  << "  \"index_mem_bytes\": " << index_mem_bytes << "\n"
+                  << "}\n";
+        }
+        engine.Shutdown();
+        return 0;
+    }
+
+    std::string replica_stats_json = "{}";
+    if (cfg.replica_mode != "none" || cfg.replica_delta > 0.0) {
+        std::ostringstream rcfg;
+        rcfg << "{\"mode\": \"" << cfg.replica_mode << "\", \"delta\": " << cfg.replica_delta
+             << ", \"align_bytes\": " << cfg.replica_align << "}";
+        replica_stats_json = index->ConfigureReplicas(rcfg.str());
+        std::cerr << "[replica] Configured: " << replica_stats_json << "\n";
+    } else {
+        replica_stats_json = index->GetStats();
+    }
 
     std::vector<int64_t> ef_schedule = cfg.ef_list;
     int repeats = cfg.repeats;
@@ -481,7 +532,8 @@ main(int argc, char** argv) try {
 
     std::ostringstream csv;
     csv << "dataset,variant,quantization,max_degree,ef_construction,ef_search,repeat,n,nq,dim,topk,"
-           "recall_at_k,qps,mean_us,p50_us,p95_us,mean_dist_cmp,mean_hops,index_mem_bytes\n";
+           "recall_at_k,qps,mean_us,p50_us,p95_us,mean_dist_cmp,mean_hops,"
+           "mean_replica_hits,mean_replica_fallbacks,index_mem_bytes\n";
 
     std::vector<vsag::DatasetPtr> query_datasets(static_cast<size_t>(data.nq));
     for (int64_t q = 0; q < data.nq; ++q) {
@@ -516,6 +568,8 @@ main(int argc, char** argv) try {
             uint64_t total_hits = 0;
             uint64_t total_dist_cmp = 0;
             uint64_t total_hops = 0;
+            uint64_t total_rep_hits = 0;
+            uint64_t total_rep_fallbacks = 0;
 
             for (int64_t q = 0; q < data.nq; ++q) {
                 vsag_exp_reset_search_stats();
@@ -525,9 +579,13 @@ main(int argc, char** argv) try {
 
                 uint64_t q_dist = 0;
                 uint64_t q_hops = 0;
-                vsag_exp_get_search_stats(&q_dist, &q_hops);
+                uint64_t q_rhits = 0;
+                uint64_t q_rfall = 0;
+                vsag_exp_get_search_stats_v2(&q_dist, &q_hops, &q_rhits, &q_rfall);
                 total_dist_cmp += q_dist;
                 total_hops += q_hops;
+                total_rep_hits += q_rhits;
+                total_rep_fallbacks += q_rfall;
 
                 if (!res.has_value()) {
                     throw std::runtime_error("KnnSearch failed: " + res.error().message);
@@ -564,13 +622,17 @@ main(int argc, char** argv) try {
             const double mean_dist_cmp =
                 static_cast<double>(total_dist_cmp) / static_cast<double>(data.nq);
             const double mean_hops = static_cast<double>(total_hops) / static_cast<double>(data.nq);
+            const double mean_rep_hits =
+                static_cast<double>(total_rep_hits) / static_cast<double>(data.nq);
+            const double mean_rep_fallbacks =
+                static_cast<double>(total_rep_fallbacks) / static_cast<double>(data.nq);
 
             csv << cfg.dataset_name << ',' << cfg.variant << ',' << cfg.quantization << ','
                 << cfg.max_degree << ',' << cfg.ef_construction << ',' << ef << ',' << rep << ','
                 << data.n << ',' << data.nq << ',' << data.dim << ',' << cfg.topk << ','
                 << std::setprecision(9) << recall << ',' << qps << ',' << mean_us << ',' << p50_us
                 << ',' << p95_us << ',' << mean_dist_cmp << ',' << mean_hops << ','
-                << index_mem_bytes << '\n';
+                << mean_rep_hits << ',' << mean_rep_fallbacks << ',' << index_mem_bytes << '\n';
         }
 
         if (!cfg.save_ids_dir.empty()) {
@@ -608,7 +670,11 @@ main(int argc, char** argv) try {
               << "  \"ef_construction\": " << cfg.ef_construction << ",\n"
               << "  \"build_threads\": " << cfg.build_threads << ",\n"
               << "  \"build_seconds\": " << std::setprecision(9) << build_seconds << ",\n"
-              << "  \"index_mem_bytes\": " << index_mem_bytes << "\n"
+              << "  \"index_mem_bytes\": " << index_mem_bytes << ",\n"
+              << "  \"replica_mode\": \"" << cfg.replica_mode << "\",\n"
+              << "  \"replica_delta\": " << cfg.replica_delta << ",\n"
+              << "  \"replica_align\": " << cfg.replica_align << ",\n"
+              << "  \"replica_stats\": " << replica_stats_json << "\n"
               << "}\n";
     }
 

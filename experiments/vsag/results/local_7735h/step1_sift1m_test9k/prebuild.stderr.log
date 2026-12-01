@@ -1,0 +1,2 @@
+[index] Built HGraph (1000000 elements) in 62.8764s, memory=295133366 bytes
+[index] Saved serialized index to /home/hualuck7/Desktop/HNSW/experiments/data/sift1m/sift1m_sq8_m32_efc200.vsag

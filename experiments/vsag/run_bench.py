@@ -100,6 +100,8 @@ def summarize_csv(csv_path: Path, summary_path: Path) -> list[dict]:
                 "median_p95_us": statistics.median(float(r["p95_us"]) for r in group),
                 "mean_dist_cmp": statistics.median(float(r["mean_dist_cmp"]) for r in group),
                 "mean_hops": statistics.median(float(r["mean_hops"]) for r in group),
+                "mean_replica_hits": statistics.median(float(r.get("mean_replica_hits", 0.0)) for r in group),
+                "mean_replica_fallbacks": statistics.median(float(r.get("mean_replica_fallbacks", 0.0)) for r in group),
                 "index_mem_bytes": int(group[0]["index_mem_bytes"]),
             }
         )
@@ -120,8 +122,8 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--dataset-name", default="synthetic_20k")
     p.add_argument("--variant", default="hgraph_sq8_baseline")
     p.add_argument("--quantization", default="sq8")
-    p.add_argument("--n", type=int, default=20000)
-    p.add_argument("--nq", type=int, default=300)
+    p.add_argument("--n", type=int, default=None, help="Base count (default: 20000 for synthetic, all for fvecs)")
+    p.add_argument("--nq", type=int, default=None, help="Query count (default: 300 for synthetic, all for fvecs)")
     p.add_argument("--query-offset", type=int, default=0)
     p.add_argument("--dim", type=int, default=128)
     p.add_argument("--seed", type=int, default=20261109)
@@ -139,6 +141,9 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--load-index", default="")
     p.add_argument("--save-ids", action="store_true")
     p.add_argument("--perf-ef", type=int, default=0, help="Optional single ef for separate perf stat pass")
+    p.add_argument("--replica-mode", default="none")
+    p.add_argument("--replica-delta", type=float, default=0.0)
+    p.add_argument("--replica-align", type=int, default=64)
     return p.parse_args()
 
 
@@ -157,10 +162,48 @@ def main() -> None:
     build_summary_path = out_dir / "build_summary.json"
     ids_dir = out_dir / "ids"
 
+    n_arg = args.n if args.n is not None else (20000 if args.mode == "synthetic" else 0)
+    nq_arg = args.nq if args.nq is not None else (300 if args.mode == "synthetic" else 0)
+
     build_threads = args.build_threads or int(profile.get("default_build_threads", 1))
     data_cache = args.data_cache
     if args.mode == "synthetic" and not data_cache:
-        data_cache = str(ROOT / "experiments/data" / f"{args.dataset_name}_{args.n}_{args.nq}_{args.dim}.bin")
+        data_cache = str(ROOT / "experiments/data" / f"{args.dataset_name}_{n_arg}_{nq_arg}_{args.dim}.bin")
+
+    env = dict(os.environ, OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1")
+    lib_dir = str(BUILD_VSAG / "src")
+    env["LD_LIBRARY_PATH"] = f"{lib_dir}:{env['LD_LIBRARY_PATH']}" if env.get("LD_LIBRARY_PATH") else lib_dir
+
+    effective_load_index = args.load_index
+    if args.save_index and not args.load_index and not Path(args.save_index).is_file():
+        build_env = dict(os.environ)
+        build_env["LD_LIBRARY_PATH"] = env["LD_LIBRARY_PATH"]
+        build_cmd = [
+            str(BINARY),
+            "--mode", args.mode,
+            "--dataset-name", args.dataset_name,
+            "--variant", args.variant,
+            "--quantization", args.quantization,
+            "--n", str(n_arg),
+            "--dim", str(args.dim),
+            "--seed", str(args.seed),
+            "--max-degree", str(args.max_degree),
+            "--ef-construction", str(args.ef_construction),
+            "--build-threads", str(build_threads),
+            "--build-only",
+            "--save-index", args.save_index,
+            "--summary-json", str(out_dir / "build_only_summary.json"),
+        ]
+        if data_cache:
+            build_cmd.extend(["--data-cache", data_cache])
+        if args.base:
+            build_cmd.extend(["--base", args.base])
+        print("[prebuild]", " ".join(build_cmd), flush=True)
+        b_proc = subprocess.run(build_cmd, env=build_env, text=True, capture_output=True, check=True)
+        (out_dir / "prebuild.stderr.log").write_text(b_proc.stderr, encoding="utf-8")
+        effective_load_index = args.save_index
+    elif args.save_index and not args.load_index and Path(args.save_index).is_file():
+        effective_load_index = args.save_index
 
     cmd = cpu_bind_prefix(profile) + [
         str(BINARY),
@@ -168,8 +211,8 @@ def main() -> None:
         "--dataset-name", args.dataset_name,
         "--variant", args.variant,
         "--quantization", args.quantization,
-        "--n", str(args.n),
-        "--nq", str(args.nq),
+        "--n", str(n_arg),
+        "--nq", str(nq_arg),
         "--query-offset", str(args.query_offset),
         "--dim", str(args.dim),
         "--seed", str(args.seed),
@@ -179,6 +222,9 @@ def main() -> None:
         "--ef-list", args.ef_list,
         "--repeats", str(args.repeats),
         "--warmup", str(args.warmup),
+        "--replica-mode", args.replica_mode,
+        "--replica-delta", str(args.replica_delta),
+        "--replica-align", str(args.replica_align),
         "--csv-out", str(csv_path),
         "--summary-json", str(build_summary_path),
     ]
@@ -190,16 +236,12 @@ def main() -> None:
         cmd.extend(["--query", args.query])
     if args.gt:
         cmd.extend(["--gt", args.gt])
-    if args.save_index:
+    if effective_load_index:
+        cmd.extend(["--load-index", effective_load_index])
+    elif args.save_index:
         cmd.extend(["--save-index", args.save_index])
-    if args.load_index:
-        cmd.extend(["--load-index", args.load_index])
     if args.save_ids:
         cmd.extend(["--save-ids-dir", str(ids_dir)])
-
-    env = dict(os.environ, OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1")
-    lib_dir = str(BUILD_VSAG / "src")
-    env["LD_LIBRARY_PATH"] = f"{lib_dir}:{env['LD_LIBRARY_PATH']}" if env.get("LD_LIBRARY_PATH") else lib_dir
 
     print("[run]", " ".join(cmd), flush=True)
     proc = subprocess.run(cmd, env=env, text=True, capture_output=True, check=True)
@@ -219,8 +261,8 @@ def main() -> None:
                 "--dataset-name", args.dataset_name,
                 "--variant", args.variant,
                 "--quantization", args.quantization,
-                "--n", str(args.n),
-                "--nq", str(args.nq),
+                "--n", str(n_arg),
+                "--nq", str(nq_arg),
                 "--query-offset", str(args.query_offset),
                 "--dim", str(args.dim),
                 "--seed", str(args.seed),
@@ -229,6 +271,9 @@ def main() -> None:
                 "--build-threads", str(build_threads),
                 "--profile-ef", str(args.perf_ef),
                 "--warmup", str(args.warmup),
+                "--replica-mode", args.replica_mode,
+                "--replica-delta", str(args.replica_delta),
+                "--replica-align", str(args.replica_align),
                 "--csv-out", str(perf_csv),
             ]
         )
@@ -240,8 +285,8 @@ def main() -> None:
             perf_cmd.extend(["--query", args.query])
         if args.gt:
             perf_cmd.extend(["--gt", args.gt])
-        if args.load_index:
-            perf_cmd.extend(["--load-index", args.load_index])
+        if effective_load_index:
+            perf_cmd.extend(["--load-index", effective_load_index])
         print("[perf]", " ".join(perf_cmd), flush=True)
         p_res = subprocess.run(perf_cmd, env=env, text=True, capture_output=True)
         perf_output = p_res.stderr
