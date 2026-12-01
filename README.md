@@ -19,9 +19,9 @@
 - **已完成**：
   - 文献与源码调研、定题研究方案确定（见 [定题研究方案](notes/HGraph重排与副本选择_定题研究方案.md)）。
   - **VSAG v0.15.0** 已在原生 Ubuntu 24.04 构建并跑通原版 `HNSW`、`HGraph/SQ8` 功能示例（见 [VSAG 说明](experiments/vsag/README.md)）。
-  - 早期 `hnswlib` 预取冒烟实验已整理归档至 [hnswlib_prefetch_2026-11-09](experiments/archive/hnswlib_prefetch_2026-11-09/)，并清理了对应生成缓存。
+  - **Step 1（20K 冒烟基线）**：完成独立 C++ 评测程序 [bench_hgraph.cpp](experiments/vsag/bench_hgraph.cpp)、Profile 隔离运行器 [run_bench.py](experiments/vsag/run_bench.py) 与 SIFT1M 数据准备脚本 [prepare_sift1m.py](experiments/vsag/prepare_sift1m.py)。
 - **下一步重点**：
-  - 在 `experiments/vendor/vsag`（v0.15.0）的 `HGraph/SQ8` 上搭建批量评测基线（SIFT1M / 100K 子集）；
+  - 准备 `SIFT1M` 与 `100K` 子集，跑出原版 `HGraph/SQ8` 批量评测基线曲线；
   - **前置验证 PRS 负收益机理**：补齐最小前缀 PRS 开关，结合 `perf stat`、分桶展开耗时（命中副本 vs 回退主编码）与模拟 LRU 轨迹回放，实证 SIFT1M 上负收益由“副本抢占 L3 缓存”导致；
   - 接入主存储图重排，并依次实现与对比 **M1 → M2 → M3** 及执行层读序重排（C）。
 
@@ -29,15 +29,12 @@
 
 | 路径 | 用途 |
 | --- | --- |
-| [experiments/](experiments/README.md) | 实验入口：`vsag/`（主线构建与评测）、`vendor/`（上游源码）、`archive/`（已归档的早期 `hnswlib` 实验）。 |
+| [experiments/](experiments/README.md) | 实验入口：`vsag/`（主线构建、评测脚本、Profile 与补丁）、`vendor/`（上游源码）。 |
 | [环境与运行指南](experiments/环境与运行指南.md) | 原生 Ubuntu 依赖、VSAG 构建、运行与迁移步骤。 |
-| [notes/](notes/README.md) | 定题方案、相关工作核查与论文精读。 |
-| [notes/archive/](notes/archive/README.md) | 动态图等非主线选题、早期环境交接与学习记录。 |
-| [papers/](papers/README.md) | 论文原文与版本目录。 |
-| [thesis_documents/](thesis_documents/) | 任务书、开题报告等毕业论文文档。 |
-| [notices/](notices/)、[templates/](templates/)、[reference_materials/](reference_materials/) | 学校要求与参考材料。 |
+| [notes/](notes/README.md) | 定题方案、相关工作核查与核心精读。 |
+| [papers/](papers/README.md) | 核心论文原文（`core/` 与 2022 图重排相关论文）。 |
 | `tmp/` | 论文文本、`vsag-prs-history` 等历史源码参考快照，不参与当前编译。 |
 
-Windows 工作目录为 `G:/hnsw`；原生 Ubuntu 路径为 `/home/hualuck7/Desktop/HNSW`（以实际检出位置为准）。正式计时统一在原生 Ubuntu 上执行，WSL 仅用于开发与流程检查。
+本分支（`research`）仅保留研究主线、核心论文与实验代码；学校通知、论文模板与历史归档保留在 `main` 分支。正式计时统一在原生 Ubuntu 上执行，多机器通过 `experiments/vsag/profiles/` 与 `experiments/vsag/results/<profile>/` 隔离。
 
-`experiments/vendor/` 及 `tmp/` 由 `.gitignore` 忽略，单纯检出仓库不会包含上游源码与依赖，新环境需按 [环境与运行指南](experiments/环境与运行指南.md) 准备。
+`experiments/vendor/`、`experiments/build/`、`experiments/data/` 及 `tmp/` 由 `.gitignore` 忽略，单纯检出仓库不会包含上游源码与依赖，新环境需按 [环境与运行指南](experiments/环境与运行指南.md) 准备。

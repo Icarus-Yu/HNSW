@@ -4,10 +4,9 @@
 
 ## 当前决定与工程起点
 
-1. **论文主线已定题**：以 [HGraph重排与副本选择_定题研究方案.md](notes/HGraph重排与副本选择_定题研究方案.md) 为准，研究静态 HGraph 上的**「主存储重排 + 预算约束邻居副本选择（M1–M3 递进）」**，可选叠加执行层读取顺序调整（C）。动态图等其它方向已归档，不再作为并列任务。
+1. **论文主线已定题**：以 [HGraph重排与副本选择_定题研究方案.md](notes/HGraph重排与副本选择_定题研究方案.md) 为准，研究静态 HGraph 上的**「主存储重排 + 预算约束邻居副本选择（M1–M3 递进）」**，可选叠加执行层读取顺序调整（C）。归档文件与学校文档保留在 `main` 分支，本分支（`research`）仅维护核心论文、关键讨论与实验代码。
 2. **唯一工程起点**：[experiments/vendor/vsag](experiments/vendor/vsag)（**VSAG v0.15.0**，`HGraph/SQ8` 路径），实验脚本入口为 [experiments/vsag/](experiments/vsag/)。
-   - 当前本地 VSAG v0.15.0 **不包含 PRS 代码**；[tmp/vsag-prs-history](tmp/vsag-prs-history/src/algorithm/hnswlib/hnswalg.h#L373-L465) 仅作旧版逻辑参考，不作为可编译起点。
-   - 早期 `hnswlib v0.8.0` 预取冒烟实验已归档至 [experiments/archive/hnswlib_prefetch_2026-11-09/](experiments/archive/hnswlib_prefetch_2026-11-09/)，其生成的构建缓存、临时数据与覆盖结果已删除。
+   - 当前本地 VSAG v0.15.0 已通过 [0001-expose-search-stats.patch](experiments/vsag/patches/0001-expose-search-stats.patch) 导出 `dist_cmp` 与 `hops`；**不包含 PRS 代码**，[tmp/vsag-prs-history](tmp/vsag-prs-history/src/algorithm/hnswlib/hnswalg.h#L373-L465) 仅作旧版逻辑参考，不作为可编译起点。
 
 ## 阅读顺序
 
