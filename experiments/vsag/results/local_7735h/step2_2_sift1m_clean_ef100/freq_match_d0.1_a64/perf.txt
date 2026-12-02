@@ -1,0 +1,17 @@
+[data] Loaded GT from /home/hualuck7/Desktop/HNSW/experiments/data/sift1m/sift_gt_test_9000.ivecs
+[index] Loaded serialized index from /home/hualuck7/Desktop/HNSW/experiments/data/sift1m/sift1m_sq8_m32_efc200.vsag in 0.717794s
+[replica] Configured: {"replica_align_bytes":64,"replica_build_seconds":0.261323899,"replica_bytes":288912896,"replica_code_size":128,"replica_num_selected":91848,"total_nodes":1000000}
+
+ Performance counter stats for '/home/hualuck7/Desktop/HNSW/experiments/build/vsag/bench_hgraph --mode fvecs --dataset-name sift1m --variant freq_match_d0.1_a64 --quantization sq8 --n 0 --nq 0 --max-degree 32 --ef-construction 200 --warmup 2 --replica-mode freq_file --replica-delta 0.0 --replica-align 64 --replica-budget-bytes 313458432 --base /home/hualuck7/Desktop/HNSW/experiments/data/sift1m/sift_base.fvecs --query /home/hualuck7/Desktop/HNSW/experiments/data/sift1m/sift_query_test_9000.fvecs --gt /home/hualuck7/Desktop/HNSW/experiments/data/sift1m/sift_gt_test_9000.ivecs --load-index /home/hualuck7/Desktop/HNSW/experiments/data/sift1m/sift1m_sq8_m32_efc200.vsag --replica-freq-file /home/hualuck7/Desktop/HNSW/experiments/data/sift1m/sample1k_ef100_freq.bin --profile-ef 100 --csv-out /home/hualuck7/Desktop/HNSW/experiments/vsag/results/local_7735h/step2_2_sift1m_clean_ef100/freq_match_d0.1_a64/perf.csv':
+
+    32,345,423,037      cycles                                                                
+    33,196,000,792      instructions                     #    1.03  insn per cycle            
+       352,819,162      cache-misses                                                          
+        38,451,303      ls_dmnd_fills_from_sys.mem_io_local                                      
+
+       7.319659940 seconds time elapsed
+
+       6.102545000 seconds user
+       1.008090000 seconds sys
+
+

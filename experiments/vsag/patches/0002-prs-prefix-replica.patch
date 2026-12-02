@@ -15,26 +15,36 @@ index b614fd8..e841a12 100644
        * @brief Check if a specific ID exists in the index.
        *
 diff --git a/src/algorithm/hgraph.cpp b/src/algorithm/hgraph.cpp
-index 040998b..e89cb01 100644
+index 040998b..5478920 100644
 --- a/src/algorithm/hgraph.cpp
 +++ b/src/algorithm/hgraph.cpp
-@@ -350,6 +350,7 @@ HGraph::KnnSearch(const DatasetPtr& query,
+@@ -18,6 +18,7 @@
+ #include <data_cell/compressed_graph_datacell_parameter.h>
+ #include <fmt/format-inl.h>
+ 
++#include <fstream>
+ #include <memory>
+ #include <stdexcept>
+ 
+@@ -350,6 +351,8 @@ HGraph::KnnSearch(const DatasetPtr& query,
      search_param.ef = std::max(params.ef_search, k);
      search_param.is_inner_id_allowed = ft;
      search_param.topk = static_cast<int64_t>(search_param.ef);
 +    search_param.replica_table = this->replica_table_.get();
++    search_param.is_bottom_layer = true;
      auto search_result = this->search_one_graph(
          raw_query, this->bottom_graph_, this->basic_flatten_codes_, search_param);
  
-@@ -459,6 +460,7 @@ HGraph::KnnSearch(const DatasetPtr& query,
+@@ -459,6 +462,8 @@ HGraph::KnnSearch(const DatasetPtr& query,
          search_param.ef = std::max(params.ef_search, k);
          search_param.is_inner_id_allowed = ft;
          search_param.topk = static_cast<int64_t>(search_param.ef);
 +        search_param.replica_table = this->replica_table_.get();
++        search_param.is_bottom_layer = true;
          search_result = this->search_one_graph(query_data,
                                                 this->bottom_graph_,
                                                 this->basic_flatten_codes_,
-@@ -1623,4 +1625,74 @@ HGraph::Merge(const std::vector<MergeUnit>& merge_units) {
+@@ -1623,4 +1628,146 @@ HGraph::Merge(const std::vector<MergeUnit>& merge_units) {
          this->entry_point_id_ = ids.back();
      }
  }
@@ -98,6 +108,78 @@ index 040998b..e89cb01 100644
 +            if (id < n) {
 +                selected[id] = 1;
 +            }
++        }
++    } else if (mode == "freq_file") {
++        if (!cfg.contains("freq_path")) {
++            throw VsagException(ErrorType::INVALID_ARGUMENT, "freq_file mode requires freq_path");
++        }
++        const std::string freq_path = cfg["freq_path"].get<std::string>();
++        std::ifstream fin(freq_path, std::ios::binary);
++        if (!fin) {
++            throw VsagException(ErrorType::INVALID_ARGUMENT,
++                                fmt::format("Cannot open freq_path: {}", freq_path));
++        }
++        std::vector<uint64_t> counts(n, 0);
++        fin.read(reinterpret_cast<char*>(counts.data()),
++                 static_cast<std::streamsize>(n * sizeof(uint64_t)));
++        if (!fin) {
++            throw VsagException(ErrorType::INVALID_ARGUMENT,
++                                fmt::format("Failed reading {} freq counts from {}", n, freq_path));
++        }
++        const uint64_t budget_bytes = cfg.value("budget_bytes", uint64_t{0});
++        const double delta = cfg.value("delta", 0.0);
++        const uint64_t max_nodes =
++            (budget_bytes == 0 && delta > 0.0)
++                ? std::min<uint64_t>(n, static_cast<uint64_t>(std::floor(static_cast<double>(n) * delta)))
++                : n;
++        const uint64_t code_size = this->basic_flatten_codes_->code_size_;
++
++        struct Cand {
++            double density;
++            uint64_t freq;
++            uint64_t cost;
++            uint64_t id;
++        };
++        std::vector<Cand> cands;
++        cands.reserve(n);
++        for (uint64_t id = 0; id < n; ++id) {
++            if (counts[id] == 0) {
++                continue;
++            }
++            const uint32_t deg = this->bottom_graph_->GetNeighborSize(static_cast<InnerIdType>(id));
++            if (deg == 0) {
++                continue;
++            }
++            const uint64_t raw_bytes = static_cast<uint64_t>(deg) * code_size;
++            const uint64_t slot_bytes =
++                ((raw_bytes + align_bytes - 1) / align_bytes) * align_bytes;
++            cands.push_back(Cand{static_cast<double>(counts[id]) / static_cast<double>(slot_bytes),
++                                 counts[id],
++                                 slot_bytes,
++                                 id});
++        }
++        std::sort(cands.begin(), cands.end(), [](const Cand& a, const Cand& b) {
++            if (a.density != b.density) {
++                return a.density > b.density;
++            }
++            if (a.freq != b.freq) {
++                return a.freq > b.freq;
++            }
++            return a.id < b.id;
++        });
++
++        uint64_t used_bytes = 0;
++        uint64_t chosen = 0;
++        for (const auto& c : cands) {
++            if (chosen >= max_nodes) {
++                break;
++            }
++            if (budget_bytes > 0 && used_bytes + c.cost > budget_bytes) {
++                continue;
++            }
++            selected[c.id] = 1;
++            used_bytes += c.cost;
++            chosen++;
 +        }
 +    } else {
 +        throw VsagException(ErrorType::INVALID_ARGUMENT,
@@ -241,10 +323,17 @@ index cd664b3..098d315 100644
      FactoryComputer(const void* query) = 0;
  
 diff --git a/src/impl/basic_searcher.cpp b/src/impl/basic_searcher.cpp
-index 0a1dd98..bb14be6 100644
+index 0a1dd98..9de93da 100644
 --- a/src/impl/basic_searcher.cpp
 +++ b/src/impl/basic_searcher.cpp
-@@ -19,6 +19,53 @@
+@@ -15,10 +15,121 @@
+ 
+ #include "basic_searcher.h"
+ 
++#include <chrono>
++#include <cstring>
+ #include <limits>
++#include <vector>
  
  #include "utils/linear_congruential_generator.h"
  #include "utils/standard_heap.h"
@@ -255,7 +344,40 @@ index 0a1dd98..bb14be6 100644
 +thread_local uint64_t g_tl_hops = 0;
 +thread_local uint64_t g_tl_replica_hits = 0;
 +thread_local uint64_t g_tl_replica_fallbacks = 0;
++thread_local uint64_t g_tl_hit_ns = 0;
++thread_local uint64_t g_tl_fallback_ns = 0;
++thread_local uint64_t g_tl_hit_dist_cmp = 0;
++thread_local uint64_t g_tl_fallback_dist_cmp = 0;
++bool g_bucket_timing_enabled = false;
++bool g_freq_trace_enabled = false;
++std::vector<uint64_t> g_freq_trace_counts;
 +}  // namespace
++
++__attribute__((visibility("default"))) void
++vsag_exp_set_bucket_timing(bool enable) {
++    g_bucket_timing_enabled = enable;
++}
++
++__attribute__((visibility("default"))) void
++vsag_exp_begin_freq_trace(uint64_t num_nodes) {
++    g_freq_trace_counts.assign(num_nodes, 0);
++    g_freq_trace_enabled = (num_nodes > 0);
++}
++
++__attribute__((visibility("default"))) void
++vsag_exp_end_freq_trace(uint64_t* out_counts, uint64_t num_nodes) {
++    if (out_counts != nullptr && num_nodes > 0) {
++        const uint64_t copy_n = std::min<uint64_t>(num_nodes, g_freq_trace_counts.size());
++        if (copy_n > 0) {
++            std::memcpy(out_counts, g_freq_trace_counts.data(), copy_n * sizeof(uint64_t));
++        }
++        if (copy_n < num_nodes) {
++            std::memset(out_counts + copy_n, 0, (num_nodes - copy_n) * sizeof(uint64_t));
++        }
++    }
++    g_freq_trace_enabled = false;
++    std::vector<uint64_t>().swap(g_freq_trace_counts);
++}
 +
 +__attribute__((visibility("default"))) void
 +vsag_exp_reset_search_stats() {
@@ -263,6 +385,10 @@ index 0a1dd98..bb14be6 100644
 +    g_tl_hops = 0;
 +    g_tl_replica_hits = 0;
 +    g_tl_replica_fallbacks = 0;
++    g_tl_hit_ns = 0;
++    g_tl_fallback_ns = 0;
++    g_tl_hit_dist_cmp = 0;
++    g_tl_fallback_dist_cmp = 0;
 +}
 +
 +__attribute__((visibility("default"))) void
@@ -293,12 +419,36 @@ index 0a1dd98..bb14be6 100644
 +        *replica_fallbacks = g_tl_replica_fallbacks;
 +    }
 +}
++
++__attribute__((visibility("default"))) void
++vsag_exp_get_search_stats_v3(uint64_t* dist_cmp,
++                             uint64_t* hops,
++                             uint64_t* replica_hits,
++                             uint64_t* replica_fallbacks,
++                             uint64_t* hit_ns,
++                             uint64_t* fallback_ns,
++                             uint64_t* hit_dist_cmp,
++                             uint64_t* fallback_dist_cmp) {
++    vsag_exp_get_search_stats_v2(dist_cmp, hops, replica_hits, replica_fallbacks);
++    if (hit_ns != nullptr) {
++        *hit_ns = g_tl_hit_ns;
++    }
++    if (fallback_ns != nullptr) {
++        *fallback_ns = g_tl_fallback_ns;
++    }
++    if (hit_dist_cmp != nullptr) {
++        *hit_dist_cmp = g_tl_hit_dist_cmp;
++    }
++    if (fallback_dist_cmp != nullptr) {
++        *fallback_dist_cmp = g_tl_fallback_dist_cmp;
++    }
++}
 +}
 +
  namespace vsag {
  
  BasicSearcher::BasicSearcher(const IndexCommonParam& common_param, MutexArrayPtr mutex_array)
-@@ -117,6 +164,8 @@ BasicSearcher::search_impl(const GraphInterfacePtr& graph,
+@@ -117,6 +228,8 @@ BasicSearcher::search_impl(const GraphInterfacePtr& graph,
  
      uint32_t hops = 0;
      uint32_t dist_cmp = 0;
@@ -307,7 +457,7 @@ index 0a1dd98..bb14be6 100644
      uint32_t count_no_visited = 0;
      Vector<InnerIdType> to_be_visited_rid(graph->MaximumDegree(), alloc);
      Vector<InnerIdType> to_be_visited_id(graph->MaximumDegree(), alloc);
-@@ -180,8 +229,24 @@ BasicSearcher::search_impl(const GraphInterfacePtr& graph,
+@@ -180,8 +293,24 @@ BasicSearcher::search_impl(const GraphInterfacePtr& graph,
  
          dist_cmp += count_no_visited;
  
@@ -325,7 +475,7 @@ index 0a1dd98..bb14be6 100644
 +                                    to_be_visited_rid.data(),
 +                                    count_no_visited);
 +        } else {
-+            if (inner_search_param.replica_table != nullptr) {
++            if (inner_search_param.is_bottom_layer) {
 +                replica_fallbacks++;
 +            }
 +            flatten->Query(
@@ -334,7 +484,7 @@ index 0a1dd98..bb14be6 100644
  
          for (uint32_t i = 0; i < count_no_visited; i++) {
              dist = line_dists[i];
-@@ -223,6 +288,10 @@ BasicSearcher::search_impl(const GraphInterfacePtr& graph,
+@@ -223,6 +352,10 @@ BasicSearcher::search_impl(const GraphInterfacePtr& graph,
          }
      }
  
@@ -345,18 +495,54 @@ index 0a1dd98..bb14be6 100644
      return top_candidates;
  }
  
-@@ -253,6 +322,8 @@ BasicSearcher::search_impl(const GraphInterfacePtr& graph,
+@@ -233,6 +366,25 @@ BasicSearcher::search_impl(const GraphInterfacePtr& graph,
+                            const VisitedListPtr& vl,
+                            const void* query,
+                            const InnerSearchParam& inner_search_param) const {
++    if (g_freq_trace_enabled && inner_search_param.is_bottom_layer) {
++        return this->search_impl_core<mode, false, true>(
++            graph, flatten, vl, query, inner_search_param);
++    }
++    if (g_bucket_timing_enabled && inner_search_param.is_bottom_layer) {
++        return this->search_impl_core<mode, true, false>(
++            graph, flatten, vl, query, inner_search_param);
++    }
++    return this->search_impl_core<mode, false, false>(
++        graph, flatten, vl, query, inner_search_param);
++}
++
++template <InnerSearchMode mode, bool BucketTiming, bool FreqTrace>
++DistHeapPtr
++BasicSearcher::search_impl_core(const GraphInterfacePtr& graph,
++                                const FlattenInterfacePtr& flatten,
++                                const VisitedListPtr& vl,
++                                const void* query,
++                                const InnerSearchParam& inner_search_param) const {
+     Allocator* alloc =
+         inner_search_param.search_alloc == nullptr ? allocator_ : inner_search_param.search_alloc;
+     auto top_candidates = std::make_shared<StandardHeap<true, false>>(alloc, -1);
+@@ -253,6 +405,12 @@ BasicSearcher::search_impl(const GraphInterfacePtr& graph,
  
      uint32_t hops = 0;
      uint32_t dist_cmp = 0;
 +    uint64_t replica_hits = 0;
 +    uint64_t replica_fallbacks = 0;
++    uint64_t hit_ns = 0;
++    uint64_t fallback_ns = 0;
++    uint64_t hit_dist_cmp = 0;
++    uint64_t fallback_dist_cmp = 0;
      uint32_t count_no_visited = 0;
      Vector<InnerIdType> to_be_visited_rid(graph->MaximumDegree(), alloc);
      Vector<InnerIdType> to_be_visited_id(graph->MaximumDegree(), alloc);
-@@ -298,8 +369,24 @@ BasicSearcher::search_impl(const GraphInterfacePtr& graph,
+@@ -297,9 +455,53 @@ BasicSearcher::search_impl(const GraphInterfacePtr& graph,
+                                  neighbors);
  
          dist_cmp += count_no_visited;
++        if constexpr (FreqTrace) {
++            if (current_node_pair.second < g_freq_trace_counts.size()) {
++                g_freq_trace_counts[current_node_pair.second] += count_no_visited;
++            }
++        }
  
 -        flatten->Query(
 -            line_dists.data(), computer, to_be_visited_id.data(), count_no_visited, alloc);
@@ -366,22 +552,45 @@ index 0a1dd98..bb14be6 100644
 +                : nullptr;
 +        if (replica_base != nullptr) {
 +            replica_hits++;
-+            flatten->QueryByReplica(line_dists.data(),
-+                                    computer,
-+                                    replica_base,
-+                                    to_be_visited_rid.data(),
-+                                    count_no_visited);
++            if constexpr (BucketTiming) {
++                const auto tb0 = std::chrono::steady_clock::now();
++                flatten->QueryByReplica(line_dists.data(),
++                                        computer,
++                                        replica_base,
++                                        to_be_visited_rid.data(),
++                                        count_no_visited);
++                const auto tb1 = std::chrono::steady_clock::now();
++                hit_ns += static_cast<uint64_t>(
++                    std::chrono::duration_cast<std::chrono::nanoseconds>(tb1 - tb0).count());
++                hit_dist_cmp += count_no_visited;
++            } else {
++                flatten->QueryByReplica(line_dists.data(),
++                                        computer,
++                                        replica_base,
++                                        to_be_visited_rid.data(),
++                                        count_no_visited);
++            }
 +        } else {
-+            if (inner_search_param.replica_table != nullptr) {
++            if (inner_search_param.is_bottom_layer) {
 +                replica_fallbacks++;
 +            }
-+            flatten->Query(
-+                line_dists.data(), computer, to_be_visited_id.data(), count_no_visited, alloc);
++            if constexpr (BucketTiming) {
++                const auto tb0 = std::chrono::steady_clock::now();
++                flatten->Query(
++                    line_dists.data(), computer, to_be_visited_id.data(), count_no_visited, alloc);
++                const auto tb1 = std::chrono::steady_clock::now();
++                fallback_ns += static_cast<uint64_t>(
++                    std::chrono::duration_cast<std::chrono::nanoseconds>(tb1 - tb0).count());
++                fallback_dist_cmp += count_no_visited;
++            } else {
++                flatten->Query(
++                    line_dists.data(), computer, to_be_visited_id.data(), count_no_visited, alloc);
++            }
 +        }
  
          for (uint32_t i = 0; i < count_no_visited; i++) {
              dist = line_dists[i];
-@@ -340,6 +427,10 @@ BasicSearcher::search_impl(const GraphInterfacePtr& graph,
+@@ -340,6 +542,16 @@ BasicSearcher::search_impl(const GraphInterfacePtr& graph,
          }
      }
  
@@ -389,11 +598,17 @@ index 0a1dd98..bb14be6 100644
 +    g_tl_hops += hops;
 +    g_tl_replica_hits += replica_hits;
 +    g_tl_replica_fallbacks += replica_fallbacks;
++    if constexpr (BucketTiming) {
++        g_tl_hit_ns += hit_ns;
++        g_tl_fallback_ns += fallback_ns;
++        g_tl_hit_dist_cmp += hit_dist_cmp;
++        g_tl_fallback_dist_cmp += fallback_dist_cmp;
++    }
      return top_candidates;
  }
  
 diff --git a/src/impl/basic_searcher.h b/src/impl/basic_searcher.h
-index c3a8688..d32b93b 100644
+index c3a8688..813fad1 100644
 --- a/src/impl/basic_searcher.h
 +++ b/src/impl/basic_searcher.h
 @@ -26,6 +26,7 @@
@@ -404,22 +619,39 @@ index c3a8688..d32b93b 100644
  #include "runtime_parameter.h"
  #include "utils/distance_heap.h"
  #include "utils/linear_congruential_generator.h"
-@@ -54,6 +55,7 @@ public:
+@@ -54,6 +55,8 @@ public:
      float first_order_scan_ratio{1.0F};
      Allocator* search_alloc{nullptr};
      ExecutorPtr executor{nullptr};
 +    const NeighborReplicaTable* replica_table{nullptr};
++    bool is_bottom_layer{false};
  
      InnerSearchParam&
      operator=(const InnerSearchParam& other) {
-@@ -69,6 +71,7 @@ public:
+@@ -69,6 +72,8 @@ public:
              scan_bucket_size = other.scan_bucket_size;
              factor = other.factor;
              first_order_scan_ratio = other.first_order_scan_ratio;
 +            replica_table = other.replica_table;
++            is_bottom_layer = other.is_bottom_layer;
          }
          return *this;
      }
+@@ -131,6 +136,14 @@ private:
+                 const void* query,
+                 const InnerSearchParam& inner_search_param) const;
+ 
++    template <InnerSearchMode mode, bool BucketTiming, bool FreqTrace>
++    DistHeapPtr
++    search_impl_core(const GraphInterfacePtr& graph,
++                     const FlattenInterfacePtr& flatten,
++                     const VisitedListPtr& vl,
++                     const void* query,
++                     const InnerSearchParam& inner_search_param) const;
++
+     template <InnerSearchMode mode = KNN_SEARCH>
+     DistHeapPtr
+     search_impl(const GraphInterfacePtr& graph,
 diff --git a/src/index/index_impl.h b/src/index/index_impl.h
 index b8c5dc6..22778b8 100644
 --- a/src/index/index_impl.h
