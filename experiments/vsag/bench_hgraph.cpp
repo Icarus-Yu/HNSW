@@ -18,6 +18,12 @@
 
 extern "C" {
 void
+vsag_exp_set_bucket_timing(bool enable);
+void
+vsag_exp_begin_freq_trace(uint64_t num_nodes);
+void
+vsag_exp_end_freq_trace(uint64_t* out_counts, uint64_t num_nodes);
+void
 vsag_exp_reset_search_stats();
 void
 vsag_exp_get_search_stats(uint64_t* dist_cmp, uint64_t* hops);
@@ -26,6 +32,15 @@ vsag_exp_get_search_stats_v2(uint64_t* dist_cmp,
                              uint64_t* hops,
                              uint64_t* replica_hits,
                              uint64_t* replica_fallbacks);
+void
+vsag_exp_get_search_stats_v3(uint64_t* dist_cmp,
+                             uint64_t* hops,
+                             uint64_t* replica_hits,
+                             uint64_t* replica_fallbacks,
+                             uint64_t* hit_ns,
+                             uint64_t* fallback_ns,
+                             uint64_t* hit_dist_cmp,
+                             uint64_t* fallback_dist_cmp);
 }
 
 namespace {
@@ -69,6 +84,10 @@ struct BenchConfig {
     std::string replica_mode = "none";
     double replica_delta = 0.0;
     uint32_t replica_align = 64;
+    std::string replica_freq_file;
+    uint64_t replica_budget_bytes = 0;
+    std::string sample_freq_out;
+    bool bucket_timing = false;
 };
 
 struct DatasetBundle {
@@ -424,6 +443,10 @@ parse_args(int argc, char** argv) {
         else if (arg == "--replica-mode") cfg.replica_mode = next();
         else if (arg == "--replica-delta") cfg.replica_delta = std::stod(next());
         else if (arg == "--replica-align") cfg.replica_align = static_cast<uint32_t>(std::stoul(next()));
+        else if (arg == "--replica-freq-file") cfg.replica_freq_file = next();
+        else if (arg == "--replica-budget-bytes") cfg.replica_budget_bytes = std::stoull(next());
+        else if (arg == "--sample-freq-out") cfg.sample_freq_out = next();
+        else if (arg == "--bucket-timing") cfg.bucket_timing = true;
         else throw std::runtime_error("Unknown argument: " + arg);
     }
     return cfg;
@@ -513,10 +536,55 @@ main(int argc, char** argv) try {
     }
 
     std::string replica_stats_json = "{}";
-    if (cfg.replica_mode != "none" || cfg.replica_delta > 0.0) {
+    if (!cfg.sample_freq_out.empty()) {
+        std::vector<vsag::DatasetPtr> sample_qds(static_cast<size_t>(data.nq));
+        for (int64_t q = 0; q < data.nq; ++q) {
+            auto qds = vsag::Dataset::Make();
+            qds->NumElements(1)
+                ->Dim(data.dim)
+                ->Float32Vectors(data.queries.data() + q * data.dim)
+                ->Owner(false);
+            sample_qds[static_cast<size_t>(q)] = qds;
+        }
+        const int64_t sample_ef = cfg.ef_list.at(0);
+        const std::string search_params =
+            "{\"hgraph\": {\"ef_search\": " + std::to_string(sample_ef) + "}}";
+        vsag_exp_set_bucket_timing(false);
+        vsag_exp_begin_freq_trace(static_cast<uint64_t>(data.n));
+        for (int64_t q = 0; q < data.nq; ++q) {
+            auto res = index->KnnSearch(sample_qds[static_cast<size_t>(q)], cfg.topk, search_params);
+            if (!res.has_value()) {
+                throw std::runtime_error("Freq sample search failed: " + res.error().message);
+            }
+        }
+        std::vector<uint64_t> counts(static_cast<size_t>(data.n), 0);
+        vsag_exp_end_freq_trace(counts.data(), counts.size());
+        std::filesystem::create_directories(std::filesystem::path(cfg.sample_freq_out).parent_path());
+        std::ofstream fout(cfg.sample_freq_out, std::ios::binary);
+        write_exact(fout, counts.data(), counts.size());
+        uint64_t nonzero = 0;
+        uint64_t sum_cmp = 0;
+        for (uint64_t c : counts) {
+            if (c > 0) {
+                nonzero++;
+                sum_cmp += c;
+            }
+        }
+        std::cerr << "[sample_freq] Wrote " << counts.size() << " node counts (nonzero=" << nonzero
+                  << ", total_dist_cmp=" << sum_cmp << ") to " << cfg.sample_freq_out << "\n";
+        engine.Shutdown();
+        return 0;
+    }
+
+    if (cfg.replica_mode != "none" || cfg.replica_delta > 0.0 || cfg.replica_budget_bytes > 0) {
         std::ostringstream rcfg;
         rcfg << "{\"mode\": \"" << cfg.replica_mode << "\", \"delta\": " << cfg.replica_delta
-             << ", \"align_bytes\": " << cfg.replica_align << "}";
+             << ", \"align_bytes\": " << cfg.replica_align
+             << ", \"budget_bytes\": " << cfg.replica_budget_bytes;
+        if (!cfg.replica_freq_file.empty()) {
+            rcfg << ", \"freq_path\": \"" << cfg.replica_freq_file << "\"";
+        }
+        rcfg << "}";
         replica_stats_json = index->ConfigureReplicas(rcfg.str());
         std::cerr << "[replica] Configured: " << replica_stats_json << "\n";
     } else {
@@ -534,6 +602,8 @@ main(int argc, char** argv) try {
     csv << "dataset,variant,quantization,max_degree,ef_construction,ef_search,repeat,n,nq,dim,topk,"
            "recall_at_k,qps,mean_us,p50_us,p95_us,mean_dist_cmp,mean_hops,"
            "mean_replica_hits,mean_replica_fallbacks,index_mem_bytes\n";
+
+    std::vector<std::string> bucket_entries;
 
     std::vector<vsag::DatasetPtr> query_datasets(static_cast<size_t>(data.nq));
     for (int64_t q = 0; q < data.nq; ++q) {
@@ -642,6 +712,50 @@ main(int argc, char** argv) try {
             std::ofstream id_out(id_path, std::ios::binary);
             write_exact(id_out, first_ids.data(), first_ids.size());
         }
+
+        if (cfg.bucket_timing) {
+            vsag_exp_set_bucket_timing(true);
+            uint64_t b_hits = 0;
+            uint64_t b_fall = 0;
+            uint64_t b_hit_ns = 0;
+            uint64_t b_fall_ns = 0;
+            uint64_t b_hit_cmp = 0;
+            uint64_t b_fall_cmp = 0;
+            for (int64_t q = 0; q < data.nq; ++q) {
+                vsag_exp_reset_search_stats();
+                auto res = index->KnnSearch(query_datasets[static_cast<size_t>(q)], cfg.topk, search_params);
+                if (!res.has_value()) {
+                    throw std::runtime_error("Bucket timing search failed: " + res.error().message);
+                }
+                uint64_t qd = 0, qh = 0, qrh = 0, qrf = 0, qhn = 0, qfn = 0, qhc = 0, qfc = 0;
+                vsag_exp_get_search_stats_v3(&qd, &qh, &qrh, &qrf, &qhn, &qfn, &qhc, &qfc);
+                b_hits += qrh;
+                b_fall += qrf;
+                b_hit_ns += qhn;
+                b_fall_ns += qfn;
+                b_hit_cmp += qhc;
+                b_fall_cmp += qfc;
+            }
+            vsag_exp_set_bucket_timing(false);
+            const double hit_ns_per_exp =
+                b_hits > 0 ? static_cast<double>(b_hit_ns) / static_cast<double>(b_hits) : 0.0;
+            const double fall_ns_per_exp =
+                b_fall > 0 ? static_cast<double>(b_fall_ns) / static_cast<double>(b_fall) : 0.0;
+            const double hit_ns_per_cmp =
+                b_hit_cmp > 0 ? static_cast<double>(b_hit_ns) / static_cast<double>(b_hit_cmp) : 0.0;
+            const double fall_ns_per_cmp =
+                b_fall_cmp > 0 ? static_cast<double>(b_fall_ns) / static_cast<double>(b_fall_cmp) : 0.0;
+            std::ostringstream bj;
+            bj << std::setprecision(6) << "{\"ef_search\": " << ef
+               << ", \"hits\": " << b_hits << ", \"fallbacks\": " << b_fall
+               << ", \"hit_ns\": " << b_hit_ns << ", \"fallback_ns\": " << b_fall_ns
+               << ", \"hit_dist_cmp\": " << b_hit_cmp << ", \"fallback_dist_cmp\": " << b_fall_cmp
+               << ", \"hit_ns_per_exp\": " << hit_ns_per_exp
+               << ", \"fallback_ns_per_exp\": " << fall_ns_per_exp
+               << ", \"hit_ns_per_cmp\": " << hit_ns_per_cmp
+               << ", \"fallback_ns_per_cmp\": " << fall_ns_per_cmp << "}";
+            bucket_entries.push_back(bj.str());
+        }
     }
 
     if (!cfg.csv_out.empty()) {
@@ -674,8 +788,16 @@ main(int argc, char** argv) try {
               << "  \"replica_mode\": \"" << cfg.replica_mode << "\",\n"
               << "  \"replica_delta\": " << cfg.replica_delta << ",\n"
               << "  \"replica_align\": " << cfg.replica_align << ",\n"
-              << "  \"replica_stats\": " << replica_stats_json << "\n"
-              << "}\n";
+              << "  \"replica_budget_bytes\": " << cfg.replica_budget_bytes << ",\n"
+              << "  \"replica_stats\": " << replica_stats_json << ",\n"
+              << "  \"bucket_timing\": [";
+        for (size_t idx_b = 0; idx_b < bucket_entries.size(); ++idx_b) {
+            if (idx_b > 0) {
+                s_out << ", ";
+            }
+            s_out << bucket_entries[idx_b];
+        }
+        s_out << "]\n}\n";
     }
 
     engine.Shutdown();

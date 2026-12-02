@@ -26,6 +26,9 @@
 - [x] **Step 0：环境摸底与数据集准备**：确认 Ryzen 7 7735H（单共享 `16 MiB` L3、AVX2/FMA）与 AMD `perf` 事件（`cycles`、`instructions`、`cache-misses`、`ls_dmnd_fills_from_sys.mem_io_local`）；已下载校验 `SIFT1M` 并切分 `100K` 子集、采样集（1,000 条）与独立测试集（9,000 条）。
 - [x] **Step 1：HGraph/SQ8 批量评测基线**：完成 [bench_hgraph.cpp](experiments/vsag/bench_hgraph.cpp) 与 [run_bench.py](experiments/vsag/run_bench.py)，跑通 `20K` 冒烟、`SIFT-100K` 及 `SIFT1M`（`max_degree=32, ef_construction=200`）原版基线曲线并缓存静态索引。
 - [ ] **Step 2（前置核心验证）：PRS 负收益与“副本抢占”归因实证**
+  - [x] Step 2.1：接入最小前缀 PRS 开关（`64B`/`512B`），在 `SIFT-100K` 与 `SIFT1M` 上验证 `top-10` 与 `dist_cmp` 100% 一致；
+  - [x] Step 2.2：完成 `SIFT1M`（16 组：`64B` vs `512B`、分桶耗时、`score_freq`、差分 `perf`）与 `SIFT-100K`（L3 边界负收益 -8.3%~-12.5%、回退慢 16.4%、DRAM 填充 +20.5%）真机归因；
+  - [ ] Step 2.3：访存事件流导出与组相联 LRU 模拟器回放。
 - [ ] **Step 3：主存储图重排底座 + 一致性校验**
 - [ ] **Step 4：M1 → M2 → M3 副本选择实现与全组硬件验证**
 - [ ] **Step 5：执行层读序重排（C）消融与论文图表整理**

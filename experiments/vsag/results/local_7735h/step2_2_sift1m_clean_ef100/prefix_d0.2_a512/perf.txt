@@ -1,0 +1,17 @@
+[data] Loaded GT from /home/hualuck7/Desktop/HNSW/experiments/data/sift1m/sift_gt_test_9000.ivecs
+[index] Loaded serialized index from /home/hualuck7/Desktop/HNSW/experiments/data/sift1m/sift1m_sq8_m32_efc200.vsag in 0.718158s
+[replica] Configured: {"replica_align_bytes":512,"replica_build_seconds":0.54140276,"replica_bytes":662666240,"replica_code_size":128,"replica_num_selected":200000,"total_nodes":1000000}
+
+ Performance counter stats for '/home/hualuck7/Desktop/HNSW/experiments/build/vsag/bench_hgraph --mode fvecs --dataset-name sift1m --variant prefix_d0.2_a512 --quantization sq8 --n 0 --nq 0 --max-degree 32 --ef-construction 200 --warmup 2 --replica-mode prefix --replica-delta 0.2 --replica-align 512 --replica-budget-bytes 0 --base /home/hualuck7/Desktop/HNSW/experiments/data/sift1m/sift_base.fvecs --query /home/hualuck7/Desktop/HNSW/experiments/data/sift1m/sift_query_test_9000.fvecs --gt /home/hualuck7/Desktop/HNSW/experiments/data/sift1m/sift_gt_test_9000.ivecs --load-index /home/hualuck7/Desktop/HNSW/experiments/data/sift1m/sift1m_sq8_m32_efc200.vsag --profile-ef 100 --csv-out /home/hualuck7/Desktop/HNSW/experiments/vsag/results/local_7735h/step2_2_sift1m_clean_ef100/prefix_d0.2_a512/perf.csv':
+
+    33,561,767,389      cycles                                                                
+    33,966,245,036      instructions                     #    1.01  insn per cycle            
+       376,710,529      cache-misses                                                          
+        43,516,537      ls_dmnd_fills_from_sys.mem_io_local                                      
+
+       7.603290872 seconds time elapsed
+
+       6.253123000 seconds user
+       1.123022000 seconds sys
+
+
