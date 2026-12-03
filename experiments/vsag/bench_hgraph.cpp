@@ -24,6 +24,10 @@ vsag_exp_begin_freq_trace(uint64_t num_nodes);
 void
 vsag_exp_end_freq_trace(uint64_t* out_counts, uint64_t num_nodes);
 void
+vsag_exp_begin_access_trace(const char* trace_path);
+void
+vsag_exp_end_access_trace(uint64_t* out_num_records, uint64_t* out_num_queries);
+void
 vsag_exp_reset_search_stats();
 void
 vsag_exp_get_search_stats(uint64_t* dist_cmp, uint64_t* hops);
@@ -87,6 +91,7 @@ struct BenchConfig {
     std::string replica_freq_file;
     uint64_t replica_budget_bytes = 0;
     std::string sample_freq_out;
+    std::string trace_out;
     bool bucket_timing = false;
 };
 
@@ -446,6 +451,7 @@ parse_args(int argc, char** argv) {
         else if (arg == "--replica-freq-file") cfg.replica_freq_file = next();
         else if (arg == "--replica-budget-bytes") cfg.replica_budget_bytes = std::stoull(next());
         else if (arg == "--sample-freq-out") cfg.sample_freq_out = next();
+        else if (arg == "--trace-out") cfg.trace_out = next();
         else if (arg == "--bucket-timing") cfg.bucket_timing = true;
         else throw std::runtime_error("Unknown argument: " + arg);
     }
@@ -572,6 +578,46 @@ main(int argc, char** argv) try {
         }
         std::cerr << "[sample_freq] Wrote " << counts.size() << " node counts (nonzero=" << nonzero
                   << ", total_dist_cmp=" << sum_cmp << ") to " << cfg.sample_freq_out << "\n";
+        engine.Shutdown();
+        return 0;
+    }
+
+    if (!cfg.trace_out.empty()) {
+        const std::filesystem::path layout_path(cfg.trace_out + ".layout.bin");
+        const std::filesystem::path trace_path(cfg.trace_out + ".trace.bin");
+        if (layout_path.has_parent_path()) {
+            std::filesystem::create_directories(layout_path.parent_path());
+        }
+        const std::string layout_cfg =
+            "{\"mode\": \"export_layout\", \"out_path\": \"" + layout_path.string() + "\"}";
+        index->ConfigureReplicas(layout_cfg);
+
+        std::vector<vsag::DatasetPtr> trace_qds(static_cast<size_t>(data.nq));
+        for (int64_t q = 0; q < data.nq; ++q) {
+            auto qds = vsag::Dataset::Make();
+            qds->NumElements(1)
+                ->Dim(data.dim)
+                ->Float32Vectors(data.queries.data() + q * data.dim)
+                ->Owner(false);
+            trace_qds[static_cast<size_t>(q)] = qds;
+        }
+        const int64_t trace_ef = cfg.ef_list.at(0);
+        const std::string search_params =
+            "{\"hgraph\": {\"ef_search\": " + std::to_string(trace_ef) + "}}";
+        vsag_exp_set_bucket_timing(false);
+        vsag_exp_begin_access_trace(trace_path.c_str());
+        for (int64_t q = 0; q < data.nq; ++q) {
+            auto res = index->KnnSearch(trace_qds[static_cast<size_t>(q)], cfg.topk, search_params);
+            if (!res.has_value()) {
+                throw std::runtime_error("Trace search failed: " + res.error().message);
+            }
+        }
+        uint64_t num_records = 0;
+        uint64_t num_queries = 0;
+        vsag_exp_end_access_trace(&num_records, &num_queries);
+        std::cerr << "[trace] Exported layout=" << layout_path << " trace=" << trace_path
+                  << " (queries=" << num_queries << ", records=" << num_records << ", ef=" << trace_ef
+                  << ")\n";
         engine.Shutdown();
         return 0;
     }

@@ -15,7 +15,7 @@ index b614fd8..e841a12 100644
        * @brief Check if a specific ID exists in the index.
        *
 diff --git a/src/algorithm/hgraph.cpp b/src/algorithm/hgraph.cpp
-index 040998b..5478920 100644
+index 040998b..d9212f2 100644
 --- a/src/algorithm/hgraph.cpp
 +++ b/src/algorithm/hgraph.cpp
 @@ -18,6 +18,7 @@
@@ -44,7 +44,7 @@ index 040998b..5478920 100644
          search_result = this->search_one_graph(query_data,
                                                 this->bottom_graph_,
                                                 this->basic_flatten_codes_,
-@@ -1623,4 +1628,146 @@ HGraph::Merge(const std::vector<MergeUnit>& merge_units) {
+@@ -1623,4 +1628,198 @@ HGraph::Merge(const std::vector<MergeUnit>& merge_units) {
          this->entry_point_id_ = ids.back();
      }
  }
@@ -82,6 +82,58 @@ index 040998b..5478920 100644
 +
 +    if (mode == "none") {
 +        this->replica_table_.reset();
++        return this->GetStats();
++    }
++
++    if (mode == "export_layout") {
++        if (!cfg.contains("out_path")) {
++            throw VsagException(ErrorType::INVALID_ARGUMENT,
++                                "export_layout mode requires out_path");
++        }
++        const std::string out_path = cfg["out_path"].get<std::string>();
++        std::ofstream fout(out_path, std::ios::binary | std::ios::trunc);
++        if (!fout) {
++            throw VsagException(ErrorType::INVALID_ARGUMENT,
++                                fmt::format("Cannot open layout output: {}", out_path));
++        }
++        const uint64_t magic = 0x484C41594F555431ULL;
++        const uint32_t code_size = this->basic_flatten_codes_->code_size_;
++        const uint32_t max_degree = static_cast<uint32_t>(this->bottom_graph_->MaximumDegree());
++        const uint32_t graph_stride = (max_degree + 1U) * static_cast<uint32_t>(sizeof(InnerIdType));
++        const uint32_t reserved = 0;
++
++        std::vector<uint64_t> main_vaddr(n, 0);
++        std::vector<uint32_t> degree(n, 0);
++        for (uint64_t id = 0; id < n; ++id) {
++            bool need_release = false;
++            const uint8_t* ptr =
++                this->basic_flatten_codes_->GetCodesById(static_cast<InnerIdType>(id), need_release);
++            if (ptr != nullptr && !need_release) {
++                main_vaddr[id] = reinterpret_cast<uint64_t>(ptr);
++            } else {
++                if (ptr != nullptr && need_release) {
++                    // Unlikely on MemoryBlockIO; fall back to logical offset
++                }
++                main_vaddr[id] = 0x100000000000ULL + id * static_cast<uint64_t>(code_size);
++            }
++            degree[id] = this->bottom_graph_->GetNeighborSize(static_cast<InnerIdType>(id));
++        }
++
++        fout.write(reinterpret_cast<const char*>(&magic), sizeof(magic));
++        fout.write(reinterpret_cast<const char*>(&n), sizeof(n));
++        fout.write(reinterpret_cast<const char*>(&code_size), sizeof(code_size));
++        fout.write(reinterpret_cast<const char*>(&max_degree), sizeof(max_degree));
++        fout.write(reinterpret_cast<const char*>(&graph_stride), sizeof(graph_stride));
++        fout.write(reinterpret_cast<const char*>(&reserved), sizeof(reserved));
++        fout.write(reinterpret_cast<const char*>(main_vaddr.data()),
++                   static_cast<std::streamsize>(n * sizeof(uint64_t)));
++        fout.write(reinterpret_cast<const char*>(degree.data()),
++                   static_cast<std::streamsize>(n * sizeof(uint32_t)));
++        fout.flush();
++        if (!fout) {
++            throw VsagException(ErrorType::INTERNAL_ERROR,
++                                fmt::format("Failed writing layout file: {}", out_path));
++        }
 +        return this->GetStats();
 +    }
 +
@@ -323,16 +375,18 @@ index cd664b3..098d315 100644
      FactoryComputer(const void* query) = 0;
  
 diff --git a/src/impl/basic_searcher.cpp b/src/impl/basic_searcher.cpp
-index 0a1dd98..9de93da 100644
+index 0a1dd98..df4ab2e 100644
 --- a/src/impl/basic_searcher.cpp
 +++ b/src/impl/basic_searcher.cpp
-@@ -15,10 +15,121 @@
+@@ -15,10 +15,179 @@
  
  #include "basic_searcher.h"
  
 +#include <chrono>
 +#include <cstring>
++#include <fstream>
  #include <limits>
++#include <stdexcept>
 +#include <vector>
  
  #include "utils/linear_congruential_generator.h"
@@ -340,6 +394,19 @@ index 0a1dd98..9de93da 100644
 +
 +extern "C" {
 +namespace {
++struct TraceExpansionHeader {
++    uint32_t query_id;
++    uint32_t node_a;
++    uint16_t count;
++    uint16_t reserved;
++};
++struct TraceAccessItem {
++    uint32_t neighbor_id;
++    uint16_t replica_slot;
++    uint16_t reserved;
++};
++constexpr uint64_t kTraceFileMagic = 0x4854524143453130ULL;
++
 +thread_local uint64_t g_tl_dist_cmp = 0;
 +thread_local uint64_t g_tl_hops = 0;
 +thread_local uint64_t g_tl_replica_hits = 0;
@@ -351,7 +418,50 @@ index 0a1dd98..9de93da 100644
 +bool g_bucket_timing_enabled = false;
 +bool g_freq_trace_enabled = false;
 +std::vector<uint64_t> g_freq_trace_counts;
++bool g_access_trace_enabled = false;
++std::ofstream g_trace_out;
++uint64_t g_trace_num_records = 0;
++uint32_t g_trace_query_id = 0;
 +}  // namespace
++
++__attribute__((visibility("default"))) void
++vsag_exp_begin_access_trace(const char* trace_path) {
++    if (g_trace_out.is_open()) {
++        g_trace_out.close();
++    }
++    g_trace_num_records = 0;
++    g_trace_query_id = 0;
++    g_access_trace_enabled = false;
++    if (trace_path == nullptr || trace_path[0] == '\0') {
++        return;
++    }
++    g_trace_out.open(trace_path, std::ios::binary | std::ios::trunc);
++    if (!g_trace_out) {
++        throw std::runtime_error(std::string("Cannot open trace output file: ") + trace_path);
++    }
++    const uint64_t zero = 0;
++    g_trace_out.write(reinterpret_cast<const char*>(&kTraceFileMagic), sizeof(kTraceFileMagic));
++    g_trace_out.write(reinterpret_cast<const char*>(&zero), sizeof(zero));
++    g_access_trace_enabled = true;
++}
++
++__attribute__((visibility("default"))) void
++vsag_exp_end_access_trace(uint64_t* out_num_records, uint64_t* out_num_queries) {
++    if (g_trace_out.is_open()) {
++        g_trace_out.seekp(static_cast<std::streamoff>(sizeof(uint64_t)), std::ios::beg);
++        g_trace_out.write(reinterpret_cast<const char*>(&g_trace_num_records),
++                          sizeof(g_trace_num_records));
++        g_trace_out.flush();
++        g_trace_out.close();
++    }
++    if (out_num_records != nullptr) {
++        *out_num_records = g_trace_num_records;
++    }
++    if (out_num_queries != nullptr) {
++        *out_num_queries = g_trace_query_id;
++    }
++    g_access_trace_enabled = false;
++}
 +
 +__attribute__((visibility("default"))) void
 +vsag_exp_set_bucket_timing(bool enable) {
@@ -448,7 +558,7 @@ index 0a1dd98..9de93da 100644
  namespace vsag {
  
  BasicSearcher::BasicSearcher(const IndexCommonParam& common_param, MutexArrayPtr mutex_array)
-@@ -117,6 +228,8 @@ BasicSearcher::search_impl(const GraphInterfacePtr& graph,
+@@ -117,6 +286,8 @@ BasicSearcher::search_impl(const GraphInterfacePtr& graph,
  
      uint32_t hops = 0;
      uint32_t dist_cmp = 0;
@@ -457,7 +567,7 @@ index 0a1dd98..9de93da 100644
      uint32_t count_no_visited = 0;
      Vector<InnerIdType> to_be_visited_rid(graph->MaximumDegree(), alloc);
      Vector<InnerIdType> to_be_visited_id(graph->MaximumDegree(), alloc);
-@@ -180,8 +293,24 @@ BasicSearcher::search_impl(const GraphInterfacePtr& graph,
+@@ -180,8 +351,24 @@ BasicSearcher::search_impl(const GraphInterfacePtr& graph,
  
          dist_cmp += count_no_visited;
  
@@ -484,7 +594,7 @@ index 0a1dd98..9de93da 100644
  
          for (uint32_t i = 0; i < count_no_visited; i++) {
              dist = line_dists[i];
-@@ -223,6 +352,10 @@ BasicSearcher::search_impl(const GraphInterfacePtr& graph,
+@@ -223,6 +410,10 @@ BasicSearcher::search_impl(const GraphInterfacePtr& graph,
          }
      }
  
@@ -495,23 +605,27 @@ index 0a1dd98..9de93da 100644
      return top_candidates;
  }
  
-@@ -233,6 +366,25 @@ BasicSearcher::search_impl(const GraphInterfacePtr& graph,
+@@ -233,6 +424,29 @@ BasicSearcher::search_impl(const GraphInterfacePtr& graph,
                             const VisitedListPtr& vl,
                             const void* query,
                             const InnerSearchParam& inner_search_param) const {
++    if (g_access_trace_enabled && inner_search_param.is_bottom_layer) {
++        return this->search_impl_core<mode, false, false, true>(
++            graph, flatten, vl, query, inner_search_param);
++    }
 +    if (g_freq_trace_enabled && inner_search_param.is_bottom_layer) {
-+        return this->search_impl_core<mode, false, true>(
++        return this->search_impl_core<mode, false, true, false>(
 +            graph, flatten, vl, query, inner_search_param);
 +    }
 +    if (g_bucket_timing_enabled && inner_search_param.is_bottom_layer) {
-+        return this->search_impl_core<mode, true, false>(
++        return this->search_impl_core<mode, true, false, false>(
 +            graph, flatten, vl, query, inner_search_param);
 +    }
-+    return this->search_impl_core<mode, false, false>(
++    return this->search_impl_core<mode, false, false, false>(
 +        graph, flatten, vl, query, inner_search_param);
 +}
 +
-+template <InnerSearchMode mode, bool BucketTiming, bool FreqTrace>
++template <InnerSearchMode mode, bool BucketTiming, bool FreqTrace, bool AccessTrace>
 +DistHeapPtr
 +BasicSearcher::search_impl_core(const GraphInterfacePtr& graph,
 +                                const FlattenInterfacePtr& flatten,
@@ -521,7 +635,7 @@ index 0a1dd98..9de93da 100644
      Allocator* alloc =
          inner_search_param.search_alloc == nullptr ? allocator_ : inner_search_param.search_alloc;
      auto top_candidates = std::make_shared<StandardHeap<true, false>>(alloc, -1);
-@@ -253,6 +405,12 @@ BasicSearcher::search_impl(const GraphInterfacePtr& graph,
+@@ -253,6 +467,12 @@ BasicSearcher::search_impl(const GraphInterfacePtr& graph,
  
      uint32_t hops = 0;
      uint32_t dist_cmp = 0;
@@ -534,10 +648,41 @@ index 0a1dd98..9de93da 100644
      uint32_t count_no_visited = 0;
      Vector<InnerIdType> to_be_visited_rid(graph->MaximumDegree(), alloc);
      Vector<InnerIdType> to_be_visited_id(graph->MaximumDegree(), alloc);
-@@ -297,9 +455,53 @@ BasicSearcher::search_impl(const GraphInterfacePtr& graph,
+@@ -260,6 +480,15 @@ BasicSearcher::search_impl(const GraphInterfacePtr& graph,
+     Vector<float> line_dists(graph->MaximumDegree(), alloc);
+ 
+     flatten->Query(&dist, computer, &ep, 1, alloc);
++    if constexpr (AccessTrace) {
++        if (g_trace_out.is_open()) {
++            TraceExpansionHeader hdr{g_trace_query_id, 0xFFFFFFFFU, 1, 0};
++            TraceAccessItem item{static_cast<uint32_t>(ep), 0, 0};
++            g_trace_out.write(reinterpret_cast<const char*>(&hdr), sizeof(hdr));
++            g_trace_out.write(reinterpret_cast<const char*>(&item), sizeof(item));
++            g_trace_num_records++;
++        }
++    }
+     if (not is_id_allowed || is_id_allowed->CheckValid(ep)) {
+         top_candidates->Push(dist, ep);
+         lower_bound = top_candidates->Top().first;
+@@ -297,9 +526,68 @@ BasicSearcher::search_impl(const GraphInterfacePtr& graph,
                                   neighbors);
  
          dist_cmp += count_no_visited;
++        if constexpr (AccessTrace) {
++            if (g_trace_out.is_open()) {
++                const uint16_t cnt = static_cast<uint16_t>(count_no_visited);
++                TraceExpansionHeader hdr{
++                    g_trace_query_id, static_cast<uint32_t>(current_node_pair.second), cnt, 0};
++                g_trace_out.write(reinterpret_cast<const char*>(&hdr), sizeof(hdr));
++                for (uint32_t k = 0; k < count_no_visited; ++k) {
++                    TraceAccessItem item{static_cast<uint32_t>(to_be_visited_id[k]),
++                                         static_cast<uint16_t>(to_be_visited_rid[k]),
++                                         0};
++                    g_trace_out.write(reinterpret_cast<const char*>(&item), sizeof(item));
++                }
++                g_trace_num_records++;
++            }
++        }
 +        if constexpr (FreqTrace) {
 +            if (current_node_pair.second < g_freq_trace_counts.size()) {
 +                g_freq_trace_counts[current_node_pair.second] += count_no_visited;
@@ -590,7 +735,7 @@ index 0a1dd98..9de93da 100644
  
          for (uint32_t i = 0; i < count_no_visited; i++) {
              dist = line_dists[i];
-@@ -340,6 +542,16 @@ BasicSearcher::search_impl(const GraphInterfacePtr& graph,
+@@ -340,6 +628,19 @@ BasicSearcher::search_impl(const GraphInterfacePtr& graph,
          }
      }
  
@@ -604,11 +749,14 @@ index 0a1dd98..9de93da 100644
 +        g_tl_hit_dist_cmp += hit_dist_cmp;
 +        g_tl_fallback_dist_cmp += fallback_dist_cmp;
 +    }
++    if constexpr (AccessTrace) {
++        g_trace_query_id++;
++    }
      return top_candidates;
  }
  
 diff --git a/src/impl/basic_searcher.h b/src/impl/basic_searcher.h
-index c3a8688..813fad1 100644
+index c3a8688..f244188 100644
 --- a/src/impl/basic_searcher.h
 +++ b/src/impl/basic_searcher.h
 @@ -26,6 +26,7 @@
@@ -641,7 +789,7 @@ index c3a8688..813fad1 100644
                  const void* query,
                  const InnerSearchParam& inner_search_param) const;
  
-+    template <InnerSearchMode mode, bool BucketTiming, bool FreqTrace>
++    template <InnerSearchMode mode, bool BucketTiming, bool FreqTrace, bool AccessTrace>
 +    DistHeapPtr
 +    search_impl_core(const GraphInterfacePtr& graph,
 +                     const FlattenInterfacePtr& flatten,
@@ -668,129 +816,3 @@ index b8c5dc6..22778b8 100644
      [[nodiscard]] bool
      CheckIdExist(int64_t id) const override {
          return this->inner_index_->CheckIdExist(id);
-diff --git a/src/impl/neighbor_replica.h b/src/impl/neighbor_replica.h
-new file mode 100644
-index 0000000..70cdd14
---- /dev/null
-+++ b/src/impl/neighbor_replica.h
-@@ -0,0 +1,120 @@
-+// Copyright 2024-present the vsag project
-+// Research extension for static HGraph neighbor replica validation (Step 2).
-+
-+#pragma once
-+
-+#include <chrono>
-+#include <cstdlib>
-+#include <cstring>
-+#include <limits>
-+#include <memory>
-+#include <stdexcept>
-+#include <vector>
-+
-+#include "data_cell/flatten_interface.h"
-+#include "data_cell/graph_interface.h"
-+#include "typing.h"
-+
-+namespace vsag {
-+
-+struct NeighborReplicaTable {
-+    static constexpr uint64_t kNoReplica = std::numeric_limits<uint64_t>::max();
-+
-+    std::vector<uint64_t> node_offsets;
-+    uint8_t* data{nullptr};
-+    uint64_t data_bytes{0};
-+    uint64_t num_selected{0};
-+    uint64_t total_nodes{0};
-+    uint32_t code_size{0};
-+    uint32_t align_bytes{64};
-+    double build_seconds{0.0};
-+
-+    NeighborReplicaTable() = default;
-+    NeighborReplicaTable(const NeighborReplicaTable&) = delete;
-+    NeighborReplicaTable& operator=(const NeighborReplicaTable&) = delete;
-+
-+    ~NeighborReplicaTable() {
-+        if (data != nullptr) {
-+            std::free(data);
-+            data = nullptr;
-+        }
-+    }
-+
-+    [[nodiscard]] inline const uint8_t*
-+    GetNodeReplica(uint64_t id) const {
-+        if (id >= node_offsets.size() || node_offsets[id] == kNoReplica) {
-+            return nullptr;
-+        }
-+        return data + node_offsets[id];
-+    }
-+
-+    static std::shared_ptr<NeighborReplicaTable>
-+    BuildFromSelection(const GraphInterfacePtr& graph,
-+                       const FlattenInterfacePtr& flatten,
-+                       const std::vector<uint8_t>& selected_mask,
-+                       uint32_t align_bytes,
-+                       Allocator* alloc) {
-+        if (align_bytes != 64 && align_bytes != 512) {
-+            throw std::invalid_argument("replica align_bytes must be 64 or 512");
-+        }
-+        const auto t0 = std::chrono::steady_clock::now();
-+        auto table = std::make_shared<NeighborReplicaTable>();
-+        const uint64_t n = graph->TotalCount();
-+        const uint32_t code_size = flatten->code_size_;
-+        table->total_nodes = n;
-+        table->code_size = code_size;
-+        table->align_bytes = align_bytes;
-+        table->node_offsets.assign(n, kNoReplica);
-+
-+        Vector<InnerIdType> neighbors(graph->MaximumDegree(), alloc);
-+        uint64_t offset = 0;
-+        for (uint64_t id = 0; id < n; ++id) {
-+            if (id >= selected_mask.size() || selected_mask[id] == 0) {
-+                continue;
-+            }
-+            graph->GetNeighbors(static_cast<InnerIdType>(id), neighbors);
-+            if (neighbors.empty()) {
-+                continue;
-+            }
-+            const uint64_t raw_bytes =
-+                static_cast<uint64_t>(neighbors.size()) * static_cast<uint64_t>(code_size);
-+            const uint64_t slot_bytes =
-+                ((raw_bytes + align_bytes - 1) / align_bytes) * align_bytes;
-+            table->node_offsets[id] = offset;
-+            offset += slot_bytes;
-+            table->num_selected++;
-+        }
-+
-+        table->data_bytes = offset;
-+        if (offset > 0) {
-+            const uint64_t alloc_bytes = ((offset + 511ULL) / 512ULL) * 512ULL;
-+            void* raw_ptr = std::aligned_alloc(512, alloc_bytes);
-+            if (raw_ptr == nullptr) {
-+                throw std::bad_alloc();
-+            }
-+            table->data = static_cast<uint8_t*>(raw_ptr);
-+            std::memset(table->data, 0, alloc_bytes);
-+
-+            for (uint64_t id = 0; id < n; ++id) {
-+                const uint64_t node_off = table->node_offsets[id];
-+                if (node_off == kNoReplica) {
-+                    continue;
-+                }
-+                graph->GetNeighbors(static_cast<InnerIdType>(id), neighbors);
-+                uint8_t* dst = table->data + node_off;
-+                for (size_t j = 0; j < neighbors.size(); ++j) {
-+                    if (!flatten->GetCodesById(neighbors[j], dst + j * code_size)) {
-+                        throw std::runtime_error("Failed reading neighbor code for replica");
-+                    }
-+                }
-+            }
-+        }
-+        table->build_seconds =
-+            std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
-+        return table;
-+    }
-+};
-+
-+using NeighborReplicaTablePtr = std::shared_ptr<NeighborReplicaTable>;
-+
-+}  // namespace vsag
