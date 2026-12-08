@@ -1,0 +1,22 @@
+{
+  "dataset": "sift100k",
+  "variant": "random_matched_8m",
+  "quantization": "sq8",
+  "n": 100000,
+  "nq": 9000,
+  "dim": 128,
+  "topk": 10,
+  "max_degree": 32,
+  "ef_construction": 200,
+  "build_threads": 1,
+  "build_seconds": 0.196175653,
+  "index_mem_bytes": 282415614,
+  "reorder_mode": "none",
+  "reorder_stats": {},
+  "replica_mode": "random_matched",
+  "replica_delta": 0,
+  "replica_align": 64,
+  "replica_budget_bytes": 8388608,
+  "replica_stats": {"replica_align_bytes":64,"replica_build_seconds":0.006378127,"replica_bytes":8388608,"replica_code_size":128,"replica_num_selected":2518,"total_nodes":100000},
+  "bucket_timing": [{"ef_search": 100, "hits": 28060, "fallbacks": 877571, "hit_ns": 18001380, "fallback_ns": 510252657, "hit_dist_cmp": 490371, "fallback_dist_cmp": 11829595, "hit_ns_per_exp": 641.532, "fallback_ns_per_exp": 581.437, "hit_ns_per_cmp": 36.7097, "fallback_ns_per_cmp": 43.1336}]
+}

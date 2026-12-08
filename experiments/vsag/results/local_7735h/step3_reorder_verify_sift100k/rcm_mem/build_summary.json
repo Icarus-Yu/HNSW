@@ -1,0 +1,22 @@
+{
+  "dataset": "sift100k",
+  "variant": "rcm_mem",
+  "quantization": "sq8",
+  "n": 100000,
+  "nq": 9000,
+  "dim": 128,
+  "topk": 10,
+  "max_degree": 32,
+  "ef_construction": 200,
+  "build_threads": 1,
+  "build_seconds": 0.194395492,
+  "index_mem_bytes": 282415618,
+  "reorder_mode": "rcm",
+  "reorder_stats": {"after":{"consecutive_pairs":1934303,"frac_jump_gt_4096":0.9730972862059357,"frac_jump_gt_512":0.9851889802166465,"frac_jump_gt_64":0.994660609015237,"mean_byte_gap":1268815.1899428372,"mean_id_gap":9913.618671428416,"total_edges":2034303},"before":{"consecutive_pairs":1934303,"frac_jump_gt_4096":0.988503352370337,"frac_jump_gt_512":0.9980168567178979,"frac_jump_gt_64":0.9995693539223173,"mean_byte_gap":2124763.920109724,"mean_id_gap":16600.71812585722,"total_edges":2034303},"mst_seconds":0.190710685,"num_components":1,"num_mst_edges":0,"num_nodes":100000,"num_unique_edges":1164851,"remap_seconds":0.033862016,"reorder_mode":"rcm","total_seconds":0.233712628},
+  "replica_mode": "none",
+  "replica_delta": 0,
+  "replica_align": 64,
+  "replica_budget_bytes": 0,
+  "replica_stats": {"replica_align_bytes":0,"replica_build_seconds":0.0,"replica_bytes":0,"replica_code_size":128,"replica_num_selected":0,"total_nodes":100000},
+  "bucket_timing": []
+}
