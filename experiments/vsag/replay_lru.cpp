@@ -220,10 +220,49 @@ build_plan(const LayoutData& layout,
             selected[c.id] = 1;
             used += c.cost;
         }
+    } else if (mode == "mask_file") {
+        // Expects freq_counts unused; mask loaded separately below.
+        throw std::runtime_error("Use build_plan_from_mask for mask_file");
     } else {
         throw std::runtime_error("Unsupported plan mode: " + mode);
     }
 
+    uint64_t offset = 0;
+    for (uint64_t id = 0; id < layout.total_nodes; ++id) {
+        if (!selected[id] || layout.degree[id] == 0) {
+            continue;
+        }
+        const uint64_t raw_bytes = static_cast<uint64_t>(layout.degree[id]) * layout.code_size;
+        const uint64_t slot_bytes = ((raw_bytes + align_bytes - 1) / align_bytes) * align_bytes;
+        plan.node_offsets[id] = offset;
+        offset += slot_bytes;
+        plan.num_selected++;
+    }
+    plan.replica_bytes = offset;
+    return plan;
+}
+
+ReplicaPlan
+build_plan_from_mask_file(const LayoutData& layout,
+                          const std::string& label,
+                          const std::string& mask_path,
+                          uint32_t align_bytes) {
+    std::ifstream fin(mask_path, std::ios::binary);
+    if (!fin) {
+        throw std::runtime_error("Cannot open mask file: " + mask_path);
+    }
+    std::vector<uint8_t> selected(layout.total_nodes, 0);
+    fin.read(reinterpret_cast<char*>(selected.data()),
+             static_cast<std::streamsize>(layout.total_nodes));
+    if (!fin) {
+        throw std::runtime_error("Failed reading mask file: " + mask_path);
+    }
+    ReplicaPlan plan;
+    plan.label = label;
+    plan.mode = "mask_file";
+    plan.delta = 0.0;
+    plan.align_bytes = align_bytes;
+    plan.node_offsets.assign(layout.total_nodes, kNoReplica);
     uint64_t offset = 0;
     for (uint64_t id = 0; id < layout.total_nodes; ++id) {
         if (!selected[id] || layout.degree[id] == 0) {
@@ -322,6 +361,7 @@ main(int argc, char** argv) {
     std::string align_str = "64";
     std::string cache_mib_str = "16";
     std::string budgets_mib_str;
+    std::vector<std::pair<std::string, std::string>> mask_specs;
     std::string csv_out;
     uint32_t ways = 16;
     uint32_t max_queries = 0;
@@ -343,6 +383,14 @@ main(int argc, char** argv) {
         else if (arg == "--aligns") align_str = next("--aligns");
         else if (arg == "--cache-mibs") cache_mib_str = next("--cache-mibs");
         else if (arg == "--budgets-mib") budgets_mib_str = next("--budgets-mib");
+        else if (arg == "--mask-spec") {
+            const std::string spec = next("--mask-spec");
+            const auto pos = spec.find('=');
+            if (pos == std::string::npos || pos == 0 || pos + 1 >= spec.size()) {
+                throw std::runtime_error("--mask-spec requires label=path");
+            }
+            mask_specs.emplace_back(spec.substr(0, pos), spec.substr(pos + 1));
+        }
         else if (arg == "--ways") ways = static_cast<uint32_t>(std::stoul(next("--ways")));
         else if (arg == "--max-queries") max_queries = static_cast<uint32_t>(std::stoul(next("--max-queries")));
         else if (arg == "--include-graph") include_graph = (std::stoi(next("--include-graph")) != 0);
@@ -404,6 +452,9 @@ main(int argc, char** argv) {
                                        b_mib * 1024ULL * 1024ULL,
                                        freq_ptr));
         }
+    }
+    for (const auto& ms : mask_specs) {
+        plans.push_back(build_plan_from_mask_file(layout, ms.first, ms.second, 64));
     }
 
     std::ofstream csv;

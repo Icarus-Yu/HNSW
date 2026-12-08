@@ -89,7 +89,13 @@ struct BenchConfig {
     double replica_delta = 0.0;
     uint32_t replica_align = 64;
     std::string replica_freq_file;
+    std::string replica_score_file;
     uint64_t replica_budget_bytes = 0;
+    uint64_t replica_threshold_bytes = 4096;
+    uint64_t replica_seed = 20261208ULL;
+    std::string replica_ref_mode;
+    std::string replica_export_mask;
+    std::string reorder_mode = "none";
     std::string sample_freq_out;
     std::string trace_out;
     bool bucket_timing = false;
@@ -449,7 +455,13 @@ parse_args(int argc, char** argv) {
         else if (arg == "--replica-delta") cfg.replica_delta = std::stod(next());
         else if (arg == "--replica-align") cfg.replica_align = static_cast<uint32_t>(std::stoul(next()));
         else if (arg == "--replica-freq-file") cfg.replica_freq_file = next();
+        else if (arg == "--replica-score-file") cfg.replica_score_file = next();
         else if (arg == "--replica-budget-bytes") cfg.replica_budget_bytes = std::stoull(next());
+        else if (arg == "--replica-threshold") cfg.replica_threshold_bytes = std::stoull(next());
+        else if (arg == "--replica-seed") cfg.replica_seed = std::stoull(next());
+        else if (arg == "--replica-ref-mode") cfg.replica_ref_mode = next();
+        else if (arg == "--replica-export-mask") cfg.replica_export_mask = next();
+        else if (arg == "--reorder-mode") cfg.reorder_mode = next();
         else if (arg == "--sample-freq-out") cfg.sample_freq_out = next();
         else if (arg == "--trace-out") cfg.trace_out = next();
         else if (arg == "--bucket-timing") cfg.bucket_timing = true;
@@ -477,6 +489,7 @@ main(int argc, char** argv) try {
     auto index = index_expected.value();
 
     double build_seconds = 0.0;
+    bool loaded_from_disk = false;
     if (!cfg.load_index_path.empty() && std::filesystem::exists(cfg.load_index_path)) {
         const auto t0 = Clock::now();
         std::ifstream in(cfg.load_index_path, std::ios::binary);
@@ -485,6 +498,7 @@ main(int argc, char** argv) try {
             throw std::runtime_error("Deserialize failed: " + res.error().message);
         }
         build_seconds = std::chrono::duration<double>(Clock::now() - t0).count();
+        loaded_from_disk = true;
         std::cerr << "[index] Loaded serialized index from " << cfg.load_index_path << " in "
                   << build_seconds << "s\n";
     } else {
@@ -505,15 +519,24 @@ main(int argc, char** argv) try {
         }
         std::cerr << "[index] Built HGraph (" << index->GetNumElements() << " elements) in "
                   << build_seconds << "s, memory=" << index->GetMemoryUsage() << " bytes\n";
-        if (!cfg.save_index_path.empty()) {
-            std::filesystem::create_directories(std::filesystem::path(cfg.save_index_path).parent_path());
-            std::ofstream out(cfg.save_index_path, std::ios::binary);
-            auto ser_res = index->Serialize(out);
-            if (!ser_res.has_value()) {
-                throw std::runtime_error("Serialize failed: " + ser_res.error().message);
-            }
-            std::cerr << "[index] Saved serialized index to " << cfg.save_index_path << "\n";
+    }
+
+    std::string reorder_stats_json = "{}";
+    if (cfg.reorder_mode != "none") {
+        reorder_stats_json = index->ReorderGraph("{\"mode\": \"" + cfg.reorder_mode + "\"}");
+        std::cerr << "[reorder] Applied " << cfg.reorder_mode << ": " << reorder_stats_json << "\n";
+    }
+
+    if (!cfg.save_index_path.empty() &&
+        (!loaded_from_disk || cfg.reorder_mode != "none" ||
+         cfg.save_index_path != cfg.load_index_path)) {
+        std::filesystem::create_directories(std::filesystem::path(cfg.save_index_path).parent_path());
+        std::ofstream out(cfg.save_index_path, std::ios::binary);
+        auto ser_res = index->Serialize(out);
+        if (!ser_res.has_value()) {
+            throw std::runtime_error("Serialize failed: " + ser_res.error().message);
         }
+        std::cerr << "[index] Saved serialized index to " << cfg.save_index_path << "\n";
     }
 
     const int64_t index_mem_bytes = index->GetMemoryUsage();
@@ -534,7 +557,9 @@ main(int argc, char** argv) try {
                   << "  \"ef_construction\": " << cfg.ef_construction << ",\n"
                   << "  \"build_threads\": " << cfg.build_threads << ",\n"
                   << "  \"build_seconds\": " << std::setprecision(9) << build_seconds << ",\n"
-                  << "  \"index_mem_bytes\": " << index_mem_bytes << "\n"
+                  << "  \"index_mem_bytes\": " << index_mem_bytes << ",\n"
+                  << "  \"reorder_mode\": \"" << cfg.reorder_mode << "\",\n"
+                  << "  \"reorder_stats\": " << reorder_stats_json << "\n"
                   << "}\n";
         }
         engine.Shutdown();
@@ -622,13 +647,36 @@ main(int argc, char** argv) try {
         return 0;
     }
 
-    if (cfg.replica_mode != "none" || cfg.replica_delta > 0.0 || cfg.replica_budget_bytes > 0) {
+    if (cfg.replica_mode != "none") {
         std::ostringstream rcfg;
         rcfg << "{\"mode\": \"" << cfg.replica_mode << "\", \"delta\": " << cfg.replica_delta
              << ", \"align_bytes\": " << cfg.replica_align
-             << ", \"budget_bytes\": " << cfg.replica_budget_bytes;
+             << ", \"budget_bytes\": " << cfg.replica_budget_bytes
+             << ", \"threshold_bytes\": " << cfg.replica_threshold_bytes
+             << ", \"seed\": " << cfg.replica_seed;
         if (!cfg.replica_freq_file.empty()) {
             rcfg << ", \"freq_path\": \"" << cfg.replica_freq_file << "\"";
+        }
+        if (!cfg.replica_score_file.empty()) {
+            rcfg << ", \"score_path\": \"" << cfg.replica_score_file << "\"";
+        }
+        if (!cfg.replica_export_mask.empty()) {
+            rcfg << ", \"export_mask_path\": \"" << cfg.replica_export_mask << "\"";
+        }
+        if (cfg.replica_mode == "random_matched") {
+            const std::string ref_m = cfg.replica_ref_mode.empty() ? "m1" : cfg.replica_ref_mode;
+            rcfg << ", \"ref_config\": {\"mode\": \"" << ref_m << "\""
+                 << ", \"delta\": " << cfg.replica_delta
+                 << ", \"align_bytes\": " << cfg.replica_align
+                 << ", \"budget_bytes\": " << cfg.replica_budget_bytes
+                 << ", \"threshold_bytes\": " << cfg.replica_threshold_bytes;
+            if (!cfg.replica_freq_file.empty()) {
+                rcfg << ", \"freq_path\": \"" << cfg.replica_freq_file << "\"";
+            }
+            if (!cfg.replica_score_file.empty()) {
+                rcfg << ", \"score_path\": \"" << cfg.replica_score_file << "\"";
+            }
+            rcfg << "}";
         }
         rcfg << "}";
         replica_stats_json = index->ConfigureReplicas(rcfg.str());
@@ -831,6 +879,8 @@ main(int argc, char** argv) try {
               << "  \"build_threads\": " << cfg.build_threads << ",\n"
               << "  \"build_seconds\": " << std::setprecision(9) << build_seconds << ",\n"
               << "  \"index_mem_bytes\": " << index_mem_bytes << ",\n"
+              << "  \"reorder_mode\": \"" << cfg.reorder_mode << "\",\n"
+              << "  \"reorder_stats\": " << reorder_stats_json << ",\n"
               << "  \"replica_mode\": \"" << cfg.replica_mode << "\",\n"
               << "  \"replica_delta\": " << cfg.replica_delta << ",\n"
               << "  \"replica_align\": " << cfg.replica_align << ",\n"

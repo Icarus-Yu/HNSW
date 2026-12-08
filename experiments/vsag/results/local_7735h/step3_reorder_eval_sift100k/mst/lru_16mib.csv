@@ -1,0 +1,2 @@
+cache_mib,ways,include_graph,case,mode,delta,align,num_selected,replica_bytes,total_accesses,main_accesses,main_hits,main_misses,main_hit_rate,main_compulsory_misses,main_evicted_by_replica,main_evicted_by_other,evictions_of_main_by_replica,replica_accesses,replica_hits,replica_misses,graph_accesses,graph_hits,graph_misses
+16,16,1,none_d0.0,none,0,64,0,0,39133762,36986898,35443911,1542987,0.958283,199999,0,1342988,0,0,0,0,2146864,1129252,1017612

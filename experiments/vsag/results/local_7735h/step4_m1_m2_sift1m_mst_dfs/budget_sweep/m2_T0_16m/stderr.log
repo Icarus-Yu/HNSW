@@ -1,0 +1,3 @@
+[data] Loaded GT from /home/hualuck7/Desktop/HNSW/experiments/data/sift1m/sift_gt_test_9000.ivecs
+[index] Loaded serialized index from /home/hualuck7/Desktop/HNSW/experiments/data/sift1m/sift1m_sq8_m32_efc200_mst_dfs.vsag in 0.896662s
+[replica] Configured: {"replica_align_bytes":64,"replica_build_seconds":0.018469347,"replica_bytes":16776960,"replica_code_size":128,"replica_num_selected":4737,"total_nodes":1000000}

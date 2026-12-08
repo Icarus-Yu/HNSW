@@ -1,0 +1,4 @@
+[load] nodes=100000 code_size=128 max_degree=32 expansions=914631 accesses=12328966 in 0.15s
+
+=== LRU Replay (L3=16 MiB, 16-way, include_graph=1) ===
+none_d0.0          | rep=   0.0 MiB | main_acc= 36986898 | main_hit=96.23% | main_miss= 1393183 | ev_by_rep=       0 | ev_by_oth= 1193184 | rep_miss=       0 (1.86s)

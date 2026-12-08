@@ -1,0 +1,2 @@
+dataset,variant,quantization,max_degree,ef_construction,ef_search,repeat,n,nq,dim,topk,recall_at_k,qps,mean_us,p50_us,p95_us,mean_dist_cmp,mean_hops,mean_replica_hits,mean_replica_fallbacks,index_mem_bytes
+sift100k,freq_8m,sq8,32,200,100,0,100000,9000,128,10,0.983977778,7667.95753,130.412825,132.599,159.819,1425.51722,110.526556,7.31188889,93.3137778,282415614

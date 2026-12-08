@@ -1,6 +1,6 @@
 # 继续工作：HGraph 图重排与邻居副本选择
 
-更新：2026-12-03，Asia/Shanghai。
+更新：2026-12-08，Asia/Shanghai。
 
 ## 当前决定与工程起点
 
@@ -24,12 +24,14 @@
 - [x] **基础环境与项目清理**：VSAG v0.15.0 在原生 Ubuntu 24.04 编译通过并跑通原版 `101_index_hnsw`、`103_index_hgraph` 功能示例；完成 `hnswlib` 冒烟实验归档与缓存清理。
 - [x] **Step 0：环境摸底与数据集准备**：确认 Ryzen 7 7735H（单共享 `16 MiB` L3、AVX2/FMA）与 AMD `perf` 事件（`cycles`、`instructions`、`cache-misses`、`ls_dmnd_fills_from_sys.mem_io_local`）；已下载校验 `SIFT1M` 并切分 `100K` 子集、采样集（1,000 条）与独立测试集（9,000 条）。
 - [x] **Step 1：HGraph/SQ8 批量评测基线**：完成 [bench_hgraph.cpp](experiments/vsag/bench_hgraph.cpp) 与 [run_bench.py](experiments/vsag/run_bench.py)，跑通 `20K` 冒烟、`SIFT-100K` 及 `SIFT1M`（`max_degree=32, ef_construction=200`）原版基线曲线并缓存静态索引。
-- [x] **Step 2（前置核心验证）：PRS 负收益与“副本抢占”归因实证**（完整总结见 [Step 2 总结](notes/Step2_PRS机理验证完整总结.md)）
+- [x] **Step 2（前置核心验证）：PRS 负收益与“副本抢占”归因实证**（完整总结见 [Step 2 总结](reports/Step2_PRS机理验证完整总结.md)）
   - [x] Step 2.1：接入最小前缀 PRS 开关（`64B`/`512B`），在 `SIFT-100K` 与 `SIFT1M` 上验证 `top-10` 与 `dist_cmp` 100% 一致；
   - [x] Step 2.2：完成 `SIFT1M`（16 组：`64B` vs `512B`、分桶耗时、`score_freq`、差分 `perf`）与 `SIFT-100K`（分桶 + 多维无复用差分 `perf` 归因 `diff_perf_ef100.csv`）真机归因；
   - [x] Step 2.3：完成 VSAG 访存事件流/布局导出（`bench_hgraph --trace-out`）与独立 `16-way` LRU 模拟器回放（[lru_cache_sim.hpp](experiments/vsag/lru_cache_sim.hpp)、[replay_lru.cpp](experiments/vsag/replay_lru.cpp)）。
-- [ ] **Step 3：主存储图重排底座 + 一致性校验**
+- [x] **Step 3：主存储图重排底座 + 一致性校验**（完整总结见 [Step 3 总结](reports/Step3_图重排底座与算法实证总结.md)，补丁 [0003-step3-graph-reorder.patch](experiments/vsag/patches/0003-step3-graph-reorder.patch)）：实现 `HGraph::ReorderGraph` 全结构重映射与 `mst`（KBest 算法 2）/ `mst_dfs`（子树重分支优先 DFS）/ `rcm` 三种静态重排，校验 `SIFT-100K` 与 `SIFT1M` 重排及序列化重加载后 `top-10` 与 `dist_cmp` 100% 一致；5 轮评测与 `16 MiB` LRU 回放确认 **`mst_dfs`** 最优（`SIFT1M` QPS `+10.55%`、L3 命中率 `18.90% → 24.80%`），并已缓存 `_mst_dfs.vsag` / `_rcm.vsag` / `_mst.vsag` 静态重排索引。
 - [ ] **Step 4：M1 → M2 → M3 副本选择实现与全组硬件验证**
+  - [x] Step 4.1–4.2（M1 & M2 阶段，总结见 [Step 4 M1/M2 总结](reports/Step4_M1_M2副本选择实证总结.md)，复盘与路线调整见 [Step 4 问题诊断与后续计划](reports/Step4_问题诊断_核心问答与后续计划.md)，补丁 [0004-step4-m1-m2-selection.patch](experiments/vsag/patches/0004-step4-m1-m2-selection.patch)）：在 `mst_dfs` 底图上完成 `none`/`prefix`/`random`/`random_matched`/`M1`/`M1_low`/`score_freq`/`M2` 全部对照、预算扫描、`16 MiB` LRU 回放与 `ef_search` 曲线；
+  - [ ] Step 4.3（M3、高维/偏斜扩展与 `perf` 硬件验证）：实现 M3 事件级轨迹回放缓存风险—收益模型，开启 `perf_event_paranoid=1` 后做全组硬件计数验证，并按 [后续计划](reports/Step4_问题诊断_核心问答与后续计划.md) 补测高维（`GIST1M` 类）或偏斜查询负载。
 - [ ] **Step 5：执行层读序重排（C）消融与论文图表整理**
 
 ---

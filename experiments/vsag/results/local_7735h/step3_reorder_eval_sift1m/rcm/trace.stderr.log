@@ -1,0 +1,3 @@
+[data] Loaded GT from /home/hualuck7/Desktop/HNSW/experiments/data/sift1m/sift_gt_test_9000.ivecs
+[index] Loaded serialized index from /home/hualuck7/Desktop/HNSW/experiments/data/sift1m/sift1m_sq8_m32_efc200_rcm.vsag in 0.980945s
+[trace] Exported layout="/home/hualuck7/Desktop/HNSW/experiments/vsag/results/local_7735h/step3_reorder_eval_sift1m/rcm/trace_sift1m_ef100.layout.bin" trace="/home/hualuck7/Desktop/HNSW/experiments/vsag/results/local_7735h/step3_reorder_eval_sift1m/rcm/trace_sift1m_ef100.trace.bin" (queries=9000, records=919740, ef=100)

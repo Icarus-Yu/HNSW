@@ -1,0 +1,5 @@
+cache_mib,ways,include_graph,case,mode,delta,align,num_selected,replica_bytes,total_accesses,main_accesses,main_hits,main_misses,main_hit_rate,main_compulsory_misses,main_evicted_by_replica,main_evicted_by_other,evictions_of_main_by_replica,replica_accesses,replica_hits,replica_misses,graph_accesses,graph_hits,graph_misses,mode_label
+16,16,1,none_d0.0,none,0,64,0,0,50168868,47877897,9051258,38826639,0.189049,1995909,0,36830730,0,0,0,0,2290971,60672,2230299,orig_none
+16,16,1,none_d0.0,none,0,64,0,0,50169310,47877897,8813619,39064278,0.184085,1995940,0,37068338,0,0,0,0,2291413,58565,2232848,mst
+16,16,1,none_d0.0,none,0,64,0,0,50168887,47877897,11874151,36003746,0.248009,1995806,0,34007940,0,0,0,0,2290990,156139,2134851,mst_dfs
+16,16,1,none_d0.0,none,0,64,0,0,50168526,47877897,10441872,37436025,0.218094,1995909,0,35440116,0,0,0,0,2290629,75138,2215491,rcm
