@@ -1,0 +1,2 @@
+dataset,variant,quantization,max_degree,ef_construction,ef_search,repeat,n,nq,dim,topk,recall_at_k,qps,mean_us,p50_us,p95_us,mean_dist_cmp,mean_hops,mean_replica_hits,mean_replica_fallbacks,index_mem_bytes
+hd960_zipf,partial_m3_64m,sq8,32,200,100,0,100000,3000,960,10,0.9358,4090.46166,244.471183,232.767,332.885,957.039333,112.966,74.4193333,87.6976667,145568777

@@ -32,9 +32,9 @@
 - [x] **Step 4：M1 → M2 → M3 副本选择实现与全组硬件验证**
   - [x] Step 4.1–4.2（M1 & M2 阶段，总结见 [Step 4 M1/M2 总结](reports/Step4_M1_M2副本选择实证总结.md)，复盘与路线调整见 [Step 4 问题诊断与后续计划](reports/Step4_问题诊断_核心问答与后续计划.md)，补丁 [0004-step4-m1-m2-selection.patch](experiments/vsag/patches/0004-step4-m1-m2-selection.patch)）：在 `mst_dfs` 底图上完成 `none`/`prefix`/`random`/`random_matched`/`M1`/`M1_low`/`score_freq`/`M2` 全部对照、预算扫描、`16 MiB` LRU 回放与 `ef_search` 曲线；
   - [x] Step 4.3（M3、真机差分 `perf` 与 2×2 因子扩展验证，总结见 [Step 4.3 完整总结](reports/Step4_M3与扩展验证完整总结.md)，补丁 [0005-step4-m3-selection.patch](experiments/vsag/patches/0005-step4-m3-selection.patch)）：实现多级缓存 M3 风险—收益模型（[select_m3.cpp](experiments/vsag/select_m3.cpp)），通过 15 模式 100% 一致性校验，开启 `perf_event_paranoid=1` 完成 `SIFT-100K`/`SIFT1M` 与 `{128D, 960D} × {Uniform, Zipfian}` 2×2 扩展负载（含 `HD960` `mst_dfs` `+20.05%` 重排验证与 `1.73 GiB` 全量 PRS 对照）的无复用差分 `perf` 归因，实证闭环回答 Q1–Q6。
-- [ ] **Step 4.4（下一步必做）：M3 模型修正与“部分邻居副本 + 960D 预取深度”突破**
-  1. **修复 M3 模型本身的问题**：在 [select_m3.cpp](experiments/vsag/select_m3.cpp) 中计入高频热核紧凑副本替代离散主编码带来的工作集净缩减红利（解决 `SIFT1M-Zipf` 上过度保守止损于 `5.48 MiB`、落后 `score_freq` 的问题），同时保留 `SIFT-100K` / `HD960-Zipf` 的 L3 防污染止损能力。
-  2. **部分邻居副本（边级选择）+ 960D 预取深度检查**：利用 `visited` 过滤特性（128D 约 `40%`、960D 约 `70%–80%` 邻居不被计算）只打包高频冷邻居前缀至副本区（零额外查表），并检查/调整 `prefetch_depth_code_`（突破默认 `64B` 对 `960B` 向量的预取不足），在 `HD960-100K-Zipf` 与 `SIFT1M-Zipf` 上验证端到端收益。
+- [x] **Step 4.4（已完成）：M3 模型修正与“部分邻居副本 + 960D 预取深度”验证**（详见 [Step 4.3 完整总结 §五](reports/Step4_M3与扩展验证完整总结.md)，补丁 [0006-step4-4-partial-replica.patch](experiments/vsag/patches/0006-step4-4-partial-replica.patch)）：
+  1. **M3 净充数工作集替换修正**：`net_fill = max(0, rep_cold - main_miss)` 使 `SIFT1M-Zipf` `m3_net_32m` 达到 `6,551.1 QPS (+14.48%)` / `diff_qps = 6,851.6 (+19.79%)`（`IPC 1.588`，`l2_dtlb -48.2%`），同时保留 `SIFT-100K` 与 `HD960-Zipf` 防污染止损；
+  2. **部分邻居副本（`32-bit edge_masks`）+ 960D `prefetch_depth_code` 检查**：实证单次展开拆分为 `QueryByReplica + Query` 会破坏 `Batch4` SIMD 吞吐（`partial_m3_16m` `+5.14%` 低于整组 `m3_net_16m` `+13.37%`），且 `prefetch_depth=15` 挤占 CPU LFB 无法挽救 960D L3/TLB 悬崖。
 - [ ] **Step 5：执行层读序重排（C）消融（暂缓，按需推进）与论文图表整理**
 
 ---

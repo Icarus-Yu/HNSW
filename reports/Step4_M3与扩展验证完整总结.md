@@ -139,12 +139,22 @@
 
 ---
 
-## 五、下一步必做计划
+## 五、Step 4.4 补充实证：净充数 M3 修复、部分邻居副本与 960D 预取深度检查（2026-12-09）
 
-1. **修复 M3 模型本身的工作集替换扣分问题（必做）**：
-   - 在 [select_m3.cpp](../experiments/vsag/select_m3.cpp) 中计入高频热核副本替代离散主编码带来的总工作集净缩减效应（区分“挤占 L3 的额外冷副本”与“自复用替代主编码的紧凑热核”），验证修复后能否在保持 `SIFT-100K` / `HD960-Zipf` L3 止损能力的同时，在 `SIFT1M-Zipf` 上追平或反超 `score_freq`。
-2. **部分邻居副本（边级选择）+ 960D 预取深度检查（必做）**：
-   - 针对 `128D` 约 `40%`、`960D` 高达 `70%–80%` 邻居被 `visited` 过滤掉的死字节浪费，实现按节点重排邻接表前缀 + 高位 bit 打包的**边级部分邻居复制**（单节点副本从 `30 KiB` 压缩至 `6–10 KiB`）；
-   - 同步检查并调高 `960D` 下的 `prefetch_depth_code_`（当前默认 `1` 仅预取 `64B`，远小于 `960B` = 15 缓存行），在 `HD960-100K-Zipf` 与 `SIFT1M-Zipf` 上验证高维副本翻正潜力。
-3. **执行层读序重排（C）与论文收尾（按需推进）**：
-   - 暂缓无明显收益的调优投入，后续按需在 [basic_searcher.cpp](../experiments/vendor/vsag/src/impl/basic_searcher.cpp) 补充零额外空间的**执行层读取顺序重排（C）**消融，并整理全套论文图表与章节数据。
+针对第四节与第五节遗留的两个核心问题，我们在 [select_m3.cpp](../experiments/vsag/select_m3.cpp)、[select_partial.cpp](../experiments/vsag/select_partial.cpp)、[neighbor_replica.h](../experiments/vendor/vsag/src/impl/neighbor_replica.h)、[basic_searcher.cpp](../experiments/vendor/vsag/src/impl/basic_searcher.cpp) 与 [hgraph.cpp](../experiments/vendor/vsag/src/algorithm/hgraph.cpp)（累计补丁 [0006-step4-4-partial-replica.patch](../experiments/vsag/patches/0006-step4-4-partial-replica.patch)）完成了工程实现、100% `top-10`/`dist_cmp` 一致性校验与真机差分 `perf` 验证（结果目录：[step4_4_sift1m_zipf](../experiments/vsag/results/local_7735h/step4_4_sift1m_zipf)、[step4_4_hd960_zipf](../experiments/vsag/results/local_7735h/step4_4_hd960_zipf)）：
+
+1. **M3 净充数工作集替换修正（`net_fill = max(0, rep_cold - main_miss)`）彻底生效**：
+   - 在 `SIFT1M-Zipf` 上，修正后的 `m3_net` 不再误杀替代离散主编码的高频热核：`m3_net_4m/8m/16m/32m` 的 5 轮 QPS 依次达到 `6,016.7 (+5.14%)`、`6,181.1 (+8.02%)`、`6,330.7 (+10.63%)`、`6,551.1 (+14.48%)`（反超 `score_freq_32m` 的 `6,494.0`）；真机差分 `perf` 显示 **`m3_net_32m` 达到 `diff_qps = 6,851.6 (+19.79%)`**，`IPC` 从 `1.381` 跃升至 **`1.588`**，`l2_dtlb/q` 降 **`-48.2%`**、`l2_dc_misses/q` 降 **`-47.0%`**、`dram_all/q` 降 **`-25.3%`**。
+   - 同时，在 `SIFT-100K`（自动止损于 `4.3–4.8 MiB`）与 `HD960-100K-Zipf`（避开污染主编码的高频团簇，`m3_net_64m` `diff_qps = 4,530.1`，仅 `-0.86%` vs `none_0m`，完全避免 `score_freq`/`M2` 的 `-10%` 崩盘）上依然保持 L3 防污染保护。
+2. **部分邻居副本（`32-bit edge_masks` + `popcnt` 寻址）为何实际表现弱于整组复制？**
+   - 虽然裁剪高频冷邻居前缀（`max_k = 10/16`）把 `16–64 MiB` 预算的覆盖节点数成功扩大了 **`1.6×–3.0×`**，且 `partial_m3_16m` 在 `SIFT1M-Zipf` 上把 `dram_all/q` 压到全场最低（`3,040.0, -25.9%`），但端到端 QPS 仅 `+5.14%`（远低于整组 `m3_net_16m` 的 `+13.37%`），在 `HD960-Zipf` 上更跌至 `-8.56%`（`4,178.4` vs `4,569.5`）。
+   - **实证原因**：当单次展开内只有部分邻居命中副本时，必须将原本一次 `Query` 拆成 `QueryByReplica(nhit)` + `Query(nmiss)` 两次小批量调用——不仅多出一次函数与状态调度开销，还把原本凑满 4 条一组的 `ComputeDistsBatch4` SIMD 吞吐腰斩。
+3. **960D `prefetch_depth_code_`（`4 / 8 / 15`）检查**：
+   - 将 `prefetch_depth_code` 从默认 `1`（64B）调高至 `4 / 8 / 15`（256B / 512B / 960B）不仅未拯救 `HD960-Zipf` 副本（`score_freq_64m_pd15` `-13.88%`，`full_prs_d1.0_pd15` `-14.31%`），连无副本 `none_pd15` 也因在紧密循环内连发 15 条 `prefetcht0` 挤爆 CPU Line Fill Buffer（LFB），导致 `dram_all/q` 额外涨 `+14%`（`4,576 → 5,217`）、分桶 QPS 降 `-5.66%`（`diff_qps` 持平）。硬件流预取器已足够处理单条连续向量，瓶颈仍在 `30 KiB/节点` 的 L3/TLB 容量悬崖。
+
+---
+
+## 六、下一步（Step 5 衔接）
+
+- Step 4（含 M3 净充数修复、部分邻居副本消融与 960D 预取深度检查）已全部验证闭环。
+- 后续按需推进 **Step 5**：在 [basic_searcher.cpp](../experiments/vendor/vsag/src/impl/basic_searcher.cpp) 补充零额外空间的**执行层读序重排（C）**消融，并整理全套论文图表与章节数据。

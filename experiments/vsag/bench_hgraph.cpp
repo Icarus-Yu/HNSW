@@ -91,6 +91,8 @@ struct BenchConfig {
     std::string replica_freq_file;
     std::string replica_score_file;
     std::string replica_mask_file;
+    std::string replica_plan_file;
+    uint32_t prefetch_depth_code = 0;
     uint64_t replica_budget_bytes = 0;
     uint64_t replica_threshold_bytes = 4096;
     uint64_t replica_seed = 20261208ULL;
@@ -458,6 +460,8 @@ parse_args(int argc, char** argv) {
         else if (arg == "--replica-freq-file") cfg.replica_freq_file = next();
         else if (arg == "--replica-score-file") cfg.replica_score_file = next();
         else if (arg == "--replica-mask-file") cfg.replica_mask_file = next();
+        else if (arg == "--replica-plan-file") cfg.replica_plan_file = next();
+        else if (arg == "--prefetch-depth-code") cfg.prefetch_depth_code = static_cast<uint32_t>(std::stoul(next()));
         else if (arg == "--replica-budget-bytes") cfg.replica_budget_bytes = std::stoull(next());
         else if (arg == "--replica-threshold") cfg.replica_threshold_bytes = std::stoull(next());
         else if (arg == "--replica-seed") cfg.replica_seed = std::stoull(next());
@@ -649,13 +653,16 @@ main(int argc, char** argv) try {
         return 0;
     }
 
-    if (cfg.replica_mode != "none") {
+    if (cfg.replica_mode != "none" || cfg.prefetch_depth_code > 0) {
         std::ostringstream rcfg;
         rcfg << "{\"mode\": \"" << cfg.replica_mode << "\", \"delta\": " << cfg.replica_delta
              << ", \"align_bytes\": " << cfg.replica_align
              << ", \"budget_bytes\": " << cfg.replica_budget_bytes
              << ", \"threshold_bytes\": " << cfg.replica_threshold_bytes
              << ", \"seed\": " << cfg.replica_seed;
+        if (cfg.prefetch_depth_code > 0) {
+            rcfg << ", \"prefetch_depth_code\": " << cfg.prefetch_depth_code;
+        }
         if (!cfg.replica_freq_file.empty()) {
             rcfg << ", \"freq_path\": \"" << cfg.replica_freq_file << "\"";
         }
@@ -664,6 +671,9 @@ main(int argc, char** argv) try {
         }
         if (!cfg.replica_mask_file.empty()) {
             rcfg << ", \"mask_path\": \"" << cfg.replica_mask_file << "\"";
+        }
+        if (!cfg.replica_plan_file.empty()) {
+            rcfg << ", \"plan_path\": \"" << cfg.replica_plan_file << "\"";
         }
         if (!cfg.replica_export_mask.empty()) {
             rcfg << ", \"export_mask_path\": \"" << cfg.replica_export_mask << "\"";

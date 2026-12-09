@@ -555,7 +555,9 @@ evaluate_under_S(const LayoutData& layout,
         const double pen_lookup =
             gamma * static_cast<double>(out.exp_cnt[i]) +
             0.25 * static_cast<double>(out.hyp_meta_misses[i]);
-        const double pen_pollute = beta * out.p_eff * rep_cold;
+        // Net additional L3 fills: replicating A replaces main_miss_lines[i] with rep_cold.
+        const double net_fill_delta = std::max(0.0, rep_cold - static_cast<double>(out.main_miss_lines[i]));
+        const double pen_pollute = beta * out.p_eff * net_fill_delta;
         out.gain[i] = risk_main - cost_rep - pen_lookup - pen_pollute;
     }
 
