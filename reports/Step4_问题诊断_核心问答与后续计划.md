@@ -91,3 +91,15 @@
 | **1. Step 4.3：完成 M3 缓存风险—收益模型与硬件归因** | 1. 复用 [lru_cache_sim.hpp](file:///home/hualuck7/Desktop/HNSW/experiments/vsag/lru_cache_sim.hpp) 实现 M3（冷读取标记 $\to$ 单节点粗选 Top-$K$ $\to$ 逐批注入 $S$ 迭代精选 + `Cost_replica` 与 `Penalty_pollution` 参数扫描）；<br>2. 在原生 Ubuntu 开启 `sudo sysctl kernel.perf_event_paranoid=1`，使用 [run_diff_perf.py](file:///home/hualuck7/Desktop/HNSW/experiments/vsag/run_diff_perf.py) 采集无复用差分硬件计数器（`IPC`、`dram_dmnd_fills`、`l2_dc_misses`）。 | 检验在 `SIFT-100K`（L3 边界）与 `SIFT1M` 上，M3 相比 M1/M2/`score_freq` 在 `main_evicted_by_replica`、硬件 `dram_dmnd_fills` 与止损保底上的预测一致性；输出 `Step 4` 完整对比报告。 |
 | **2. 高维与偏斜负载扩展验证（打破低维均匀瓶颈）** | 1. 引入 **960 维 `GIST1M`**（或 **768/1024 维真实文本 Embedding**），先走通 `mst_dfs` 重排底座，再对比 `none` / `prefix` / `random_matched` / `score_freq` / `M2` / `M3` / 全量 PRS；<br>2. 补充 **Zipfian 偏斜查询分布**（如部分热点簇高频查询），检验覆盖率提升与 L3 竞争加剧条件下 M3 相对 `score_freq` 的端到端 QPS 优势。 | 验证“**高维/偏斜负载下，`mst_dfs` 重排 + M3 有限预算副本**用远小于全量 PRS 的空间实现显著 QPS 提升”的完整主线论证。 |
 | **3. Step 5：执行层读取顺序调整（C）消融与（可选）边级复制** | 1. 在 [basic_searcher.cpp](file:///home/hualuck7/Desktop/HNSW/experiments/vendor/vsag/src/impl/basic_searcher.cpp) `visit()` 滤出 `to_be_visited_id` 后加入独立开关：按实际内存地址升序排序再预取与算距离；<br>2. 评估“零额外空间的读序调优（C）”与“建副本”各自的贡献边界；视进度补充“边级部分邻居复制”消融。 | 输出完整消融图表（重排 vs 调序 C vs M1/M2/M3 副本），形成毕业论文实验章节完整素材。 |
+
+---
+
+## 三、Step 4.3 实证闭环更新（2026-12-09）
+
+上述计划的 **阶段 1（M3 + 真机差分 `perf`）** 与 **阶段 2（2×2 因子高维/偏斜扩展）** 均已完成，完整数据与逐题实证回答见 [Step 4.3 完整总结：M3、真机硬件 `perf` 与 2×2 扩展实证](Step4_M3与扩展验证完整总结.md)：
+- **Q1/Q6 已实证**：同一 7735H + 同一 128D `SIFT1M` 索引切换 Zipfian 偏斜查询后，副本命中率升至 `52%–86%`，QPS 提速 **`+14.7% ~ +21.1%`**（`l2_dc_misses/q` 降 `-48%`、`dram_dmnd/q` 降 `-40%`）；
+- **M3 同字节排序与 L3 止损双重获胜**：在 `HD960-100K-Uniform` 上 `m3_iso_64m` 取得全场最低硬件周期（领先 `1.73 GiB` 全量 PRS `+17.0%`）；在 `HD960-100K-Zipf` 上 `score_freq`/`M2`/全量 PRS 导致 `l2_dtlb` 翻倍、`dram_all` 暴涨 `+112%~+126%`，而 M3 止损于 `1.15 MiB` 并把 `dram_all` 压低 `-48.6%`、硬件周期领先 `+9%~+12%`；在 `SIFT1M` `64 MiB` 上 `m3_64m` 取得全场最高 `IPC = 1.077`。
+- **后续必做推进项（已列入下一步清单）**：
+  1. **解决 M3 本身在偏斜热核上的保守扣分问题**：修正 [select_m3.cpp](../experiments/vsag/select_m3.cpp) 中未计入“紧凑副本替代主编码、净缩小总访存（`SIFT1M-Zipf` 上 `25.57M → 18.85M`）”的缺陷，使 M3 兼顾 L3 悬崖止损与偏斜热点充分接纳；
+  2. **部分邻居副本（边级选择）+ 960D 预取深度检查**：剔除被 `visited` 过滤的 `40%`（128D）/`70%–80%`（960D）死邻居字节，并检查调高 `prefetch_depth_code_`（打破默认只预取 `64B` 对 `960B` 向量的限制），重点验证 `HD960-100K-Zipf` 与 `SIFT1M-Zipf` 的提升潜力；
+  3. **执行层读序重排（C）**：暂不着急推进，后续按需作零额外空间消融与论文图表整理。

@@ -1,2 +1,2 @@
 dataset,variant,quantization,max_degree,ef_construction,ef_search,repeat,n,nq,dim,topk,recall_at_k,qps,mean_us,p50_us,p95_us,mean_dist_cmp,mean_hops,mean_replica_hits,mean_replica_fallbacks,index_mem_bytes
-sift100k,m1_T512_8m,sq8,32,200,100,0,100000,9000,128,10,0.983977778,7431.21619,134.567475,135.974,168.456,1425.51722,110.526556,3.377,97.2486667,282415614
+sift100k,m1_T512_8m,sq8,32,200,100,0,100000,9000,128,10,0.983977778,7610.88296,131.3908,132.929,164.629,1425.51722,110.526556,3.377,97.2486667,282415614

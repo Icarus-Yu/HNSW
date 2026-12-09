@@ -9,3 +9,4 @@
 | **Step 3** | [Step 3 完整总结：图重排底座与算法实证](Step3_图重排底座与算法实证总结.md) | 实现 VSAG `HGraph` 全结构重映射与 `mst` / `mst_dfs` / `rcm` 三种重排；验证 100% 算法等价，实证 KBest 原版堆序的局限并确立 `mst_dfs` 为最优统一重排底座。 |
 | **Step 4 (M1–M2)** | [Step 4（M1–M2 阶段）完整总结](Step4_M1_M2副本选择实证总结.md) | 在 `mst_dfs` 重排图上完成 `none`/`prefix`/`random`/`random_matched`/`M1`/`M1_low`/`score_freq`/`M2` 全组对比、`16 MiB` LRU 回放与 `ef_search` 曲线；定位长尾覆盖率、共线性与 L3 逐出瓶颈。 |
 | **Step 4（复盘与规划）** | [Step 4 问题诊断、核心问答与后续计划](Step4_问题诊断_核心问答与后续计划.md) | 梳理 M1 失效、M2 与热度共线、图重排为何依然提速、VSAG 表 5 大服务器对照以及 M3 / 高维（GIST1M）/ 偏斜负载 / Step 5 的后续推进计划。 |
+| **Step 4.3（M3 与扩展）** | [Step 4.3 完整总结：M3、真机 `perf` 与 2×2 扩展实证](Step4_M3与扩展验证完整总结.md) | 完成多级 M3 缓存风险—收益模型、`SIFT-100K`/`SIFT1M` 全组真机差分 `perf` 验证与 `{128D, 960D} × {Uniform, Zipfian}` 2×2 扩展实证，闭环回答 Q1–Q6。 |

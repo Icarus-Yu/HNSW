@@ -1,6 +1,6 @@
 # HGraph 图重排与预算约束下的邻居副本选择
 
-更新：2026-12-08。
+更新：2026-12-09。
 
 本项目为本科毕业论文研究仓库，主线已正式确定为**单机内存静态 HGraph 上的「主存储图重排 + 有限预算邻居副本选择」**：在保持图拓扑连接与邻居顺序不变的前提下，先重排主存储编码以改善局部性，再结合重排后的内存布局、采样查询轨迹与 L3 缓存特征，通过 **M1（静态布局）→ M2（轨迹启发式）→ M3（基于事件级轨迹回放的缓存风险—收益模型）** 在预算内挑选最值得建立整组邻居副本的节点，并可选叠加执行层读取顺序调整（C）。
 
@@ -10,7 +10,7 @@
 | --- | --- |
 | [定题研究方案](notes/HGraph重排与副本选择_定题研究方案.md) | **核心主线文档**：问题动机、M1–M3 递进算法（含 M3 缓存风险—收益模型）、执行层优化与实验设计。 |
 | [继续工作（进度与路线）](CONTINUE_HERE.md) | **接续与执行清单**：Step 0–Step 5 当前完成进度、已确认边界以及接下来的详细分步实施路线。 |
-| [阶段产出总结目录（reports/）](reports/README.md) | **阶段总结汇总**：含 [Step 2 总结](reports/Step2_PRS机理验证完整总结.md)、[Step 3 总结](reports/Step3_图重排底座与算法实证总结.md) 与 [Step 4（M1–M2）总结](reports/Step4_M1_M2副本选择实证总结.md)。 |
+| [阶段产出总结目录（reports/）](reports/README.md) | **阶段总结汇总**：含 [Step 2 总结](reports/Step2_PRS机理验证完整总结.md)、[Step 3 总结](reports/Step3_图重排底座与算法实证总结.md)、[Step 4（M1–M2）总结](reports/Step4_M1_M2副本选择实证总结.md) 与 [Step 4.3（M3 与 2×2 扩展）总结](reports/Step4_M3与扩展验证完整总结.md)。 |
 | [论文与源码对照](notes/VSAG论文问题_源码对照与实验复现.md) | VSAG 机制、2022 图重排与 KBest 对照、固定版本与源码入口。 |
 | [相关工作核查](notes/重排后副本选择_热度与布局相关工作核查_2026-11-23.md) | DiskANN、Starling、RED-ANNS、GoVector、AiSAQ、SymphonyQG 等贡献边界。 |
 | [文档导航](notes/README.md) | 当前主线、论文精读与归档的分类入口。 |
@@ -18,17 +18,14 @@
 
 ## 当前进度摘要
 
-- **已完成（Step 0 – Step 2）**：
+- **已完成（Step 0 – Step 4）**：
   - **调研与定题**：完成文献调研、相关工作边界核查与 M1–M3 定题研究方案确定。
   - **Step 0 & Step 1（环境、数据集与静态基线）**：在原生 Ubuntu 24.04（Ryzen 7 7735H，`16 MiB` L3）构建通过 **VSAG v0.15.0**，完成 `SIFT1M`、`SIFT-100K`（严格隔离 1,000 条采样集与 9,000 条测试集）的静态 `HGraph/SQ8` 批量评测基线与索引缓存；早期 `hnswlib` 实验已归档至 [hnswlib_prefetch_2026-11-09](experiments/archive/hnswlib_prefetch_2026-11-09/)。
-  - **Step 2（PRS 机理验证与 LRU 归因闭环，2.1–2.3 全部完成）**：
-    - **Step 2.1**：接入最小前缀 PRS 开关（`64B`/`512B` 对齐，`none`/`prefix`/`ids`/`freq_file`），验证开启副本后 `top-10`、`Recall@10` 与 `dist_cmp` 100% 一致；
-    - **Step 2.2**：完成 `SIFT1M` 16 组控制变量归因与 `SIFT-100K` L3 边界多维差分 `perf` 归因，排除降频、分支预测与 L2 DTLB 干扰，实证 L3 边界处同步 `dram_dmnd_fills` 暴涨导致回退路径变慢与整体负收益，同时验证盲选前缀的空间效率远低于热度选点；
-    - **Step 2.3**：导出访存轨迹并用自研 C++ 组相联 LRU 模拟器（[lru_cache_sim.hpp](experiments/vsag/lru_cache_sim.hpp)，含 `main_evicted_by_replica` 与 `ReuseDistanceTracker`）完成回放，打通真机硬件指标与缓存逐出因果闭环。
-- **下一步重点（Step 3 – Step 5）**：
-  - **Step 3**：在 `HGraph::Build()` 后接入主存储图重排底座（KBest MST-based / RCM），同步重映射主编码与上下层邻接表（保持表内邻居顺序不变），校验 `top-10` 与 `dist_cmp` 100% 一致；
-  - **Step 4**：在重排图与统一字节预算下实现并对比 **M1 → M2 → M3**（复用 `lru_cache_sim.hpp`）与各基线选集方法，完成 Recall@10–QPS 与 `perf stat` 验证；
-  - **Step 5**：执行层读序重排（C）消融、条件允许时补充高维数据集评测，整理全套论文图表与实验分析。
+  - **Step 2（PRS 机理验证与 LRU 归因闭环，2.1–2.3 全部完成）**：接入最小前缀 PRS 开关并验证 100% 一致性，完成真机多维差分 `perf` 与 `16-way` LRU 回放归因闭环。
+  - **Step 3（主存储图重排底座）**：实现 `HGraph::ReorderGraph` 全结构重映射与 `mst`/`mst_dfs`/`rcm` 重排，实证 **`mst_dfs`** 最优（`SIFT1M` `+10.55%`、`HD960-100K` `+20.05%`）。
+  - **Step 4（M1 → M2 → M3 全组实证、真机 `perf` 与 2×2 扩展验证）**：完成 `none`/`prefix`/`random`/`random_matched`/`M1`/`M2`/`score_freq`/`M3` 全组对照、无复用差分 `perf` 硬件归因与 `{128D, 960D} × {Uniform, Zipfian}` 2×2 因子扩展（详见 [Step 4.3 总结](reports/Step4_M3与扩展验证完整总结.md)）。
+- **下一步重点（Step 5）**：
+  - **Step 5**：执行层读序重排（C）独立消融、整理全套论文图表与实验章节素材。
 
 ## 分支设计说明（`main` 与 `research`）
 

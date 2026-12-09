@@ -90,6 +90,7 @@ struct BenchConfig {
     uint32_t replica_align = 64;
     std::string replica_freq_file;
     std::string replica_score_file;
+    std::string replica_mask_file;
     uint64_t replica_budget_bytes = 0;
     uint64_t replica_threshold_bytes = 4096;
     uint64_t replica_seed = 20261208ULL;
@@ -456,6 +457,7 @@ parse_args(int argc, char** argv) {
         else if (arg == "--replica-align") cfg.replica_align = static_cast<uint32_t>(std::stoul(next()));
         else if (arg == "--replica-freq-file") cfg.replica_freq_file = next();
         else if (arg == "--replica-score-file") cfg.replica_score_file = next();
+        else if (arg == "--replica-mask-file") cfg.replica_mask_file = next();
         else if (arg == "--replica-budget-bytes") cfg.replica_budget_bytes = std::stoull(next());
         else if (arg == "--replica-threshold") cfg.replica_threshold_bytes = std::stoull(next());
         else if (arg == "--replica-seed") cfg.replica_seed = std::stoull(next());
@@ -660,6 +662,9 @@ main(int argc, char** argv) try {
         if (!cfg.replica_score_file.empty()) {
             rcfg << ", \"score_path\": \"" << cfg.replica_score_file << "\"";
         }
+        if (!cfg.replica_mask_file.empty()) {
+            rcfg << ", \"mask_path\": \"" << cfg.replica_mask_file << "\"";
+        }
         if (!cfg.replica_export_mask.empty()) {
             rcfg << ", \"export_mask_path\": \"" << cfg.replica_export_mask << "\"";
         }
@@ -675,6 +680,9 @@ main(int argc, char** argv) try {
             }
             if (!cfg.replica_score_file.empty()) {
                 rcfg << ", \"score_path\": \"" << cfg.replica_score_file << "\"";
+            }
+            if (!cfg.replica_mask_file.empty()) {
+                rcfg << ", \"mask_path\": \"" << cfg.replica_mask_file << "\"";
             }
             rcfg << "}";
         }

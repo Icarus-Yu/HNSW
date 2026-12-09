@@ -1,0 +1,488 @@
+{
+  "none_0m": {
+    "compute_branch_tlb": [
+      {
+        "task-clock": 0.187885,
+        "cycles": 846821.13925,
+        "instructions": 1093105.63675,
+        "branch-misses": 3463.057,
+        "l1_dtlb_misses": 6200.654666666666,
+        "l2_dtlb_misses": 705.80875
+      },
+      {
+        "task-clock": 0.19785583333333337,
+        "cycles": 887944.5829166666,
+        "instructions": 1094545.6964166667,
+        "branch-misses": 3515.6246666666666,
+        "l1_dtlb_misses": 5473.316583333333,
+        "l2_dtlb_misses": 1539.0945
+      },
+      {
+        "task-clock": 0.1777083333333333,
+        "cycles": 808050.1811666667,
+        "instructions": 1093215.4225833334,
+        "branch-misses": 3501.20775,
+        "l1_dtlb_misses": 6300.652916666667,
+        "l2_dtlb_misses": 1001.13975
+      }
+    ],
+    "cache_mem": [
+      {
+        "task-clock": 0.18577333333333332,
+        "cycles": 841528.3378333333,
+        "cache-misses": 12752.472916666668,
+        "l2_cache_misses_from_dc_misses": 9492.090666666667,
+        "ls_dmnd_fills_from_sys.mem_io_local": 603.4985833333334,
+        "ls_any_fills_from_sys.mem_io_local": 5980.26325
+      },
+      {
+        "task-clock": 0.19320333333333334,
+        "cycles": 869881.0994166667,
+        "cache-misses": 12209.201,
+        "l2_cache_misses_from_dc_misses": 9242.370416666667,
+        "ls_dmnd_fills_from_sys.mem_io_local": 516.2199166666667,
+        "ls_any_fills_from_sys.mem_io_local": 5743.318666666667
+      },
+      {
+        "task-clock": 0.18497666666666665,
+        "cycles": 832979.1485833334,
+        "cache-misses": 12749.983416666666,
+        "l2_cache_misses_from_dc_misses": 9669.136083333333,
+        "ls_dmnd_fills_from_sys.mem_io_local": 616.66725,
+        "ls_any_fills_from_sys.mem_io_local": 4949.303833333333
+      }
+    ]
+  },
+  "prefix_16m": {
+    "compute_branch_tlb": [
+      {
+        "task-clock": 0.18367416666666667,
+        "cycles": 831170.4698333333,
+        "instructions": 1094716.1793333334,
+        "branch-misses": 3506.885,
+        "l1_dtlb_misses": 6933.555916666666,
+        "l2_dtlb_misses": 1401.2983333333334
+      },
+      {
+        "task-clock": 0.18451333333333336,
+        "cycles": 839722.016,
+        "instructions": 1094365.8201666668,
+        "branch-misses": 3497.3815833333333,
+        "l1_dtlb_misses": 6591.876,
+        "l2_dtlb_misses": 955.1186666666666
+      },
+      {
+        "task-clock": 0.19362749999999998,
+        "cycles": 873425.7591666667,
+        "instructions": 1094526.9975833334,
+        "branch-misses": 3493.7680833333334,
+        "l1_dtlb_misses": 7035.073333333334,
+        "l2_dtlb_misses": 1216.232
+      }
+    ],
+    "cache_mem": [
+      {
+        "task-clock": 0.20265666666666668,
+        "cycles": 913442.4210833333,
+        "cache-misses": 12907.8085,
+        "l2_cache_misses_from_dc_misses": 9748.860166666667,
+        "ls_dmnd_fills_from_sys.mem_io_local": 561.8208333333333,
+        "ls_any_fills_from_sys.mem_io_local": 6012.792833333333
+      },
+      {
+        "task-clock": 0.18312916666666665,
+        "cycles": 831977.5219166667,
+        "cache-misses": 12573.0885,
+        "l2_cache_misses_from_dc_misses": 9503.634916666666,
+        "ls_dmnd_fills_from_sys.mem_io_local": 535.1121666666667,
+        "ls_any_fills_from_sys.mem_io_local": 5029.849166666667
+      },
+      {
+        "task-clock": 0.19366750000000002,
+        "cycles": 877363.92175,
+        "cache-misses": 12855.496583333334,
+        "l2_cache_misses_from_dc_misses": 9672.9465,
+        "ls_dmnd_fills_from_sys.mem_io_local": 609.0114166666667,
+        "ls_any_fills_from_sys.mem_io_local": 5746.916416666667
+      }
+    ]
+  },
+  "m1_T4096_16m": {
+    "compute_branch_tlb": [
+      {
+        "task-clock": 0.20049833333333333,
+        "cycles": 903860.7279166667,
+        "instructions": 1094607.9678333334,
+        "branch-misses": 3493.35075,
+        "l1_dtlb_misses": 7228.100916666666,
+        "l2_dtlb_misses": 1571.4281666666666
+      },
+      {
+        "task-clock": 0.1901358333333333,
+        "cycles": 856497.2755833333,
+        "instructions": 1094170.5368333333,
+        "branch-misses": 3487.9754166666667,
+        "l1_dtlb_misses": 6593.214166666667,
+        "l2_dtlb_misses": 1537.071
+      },
+      {
+        "task-clock": 0.18107999999999996,
+        "cycles": 820041.6513333333,
+        "instructions": 1094678.6314166666,
+        "branch-misses": 3494.862,
+        "l1_dtlb_misses": 6904.52175,
+        "l2_dtlb_misses": 1534.76475
+      }
+    ],
+    "cache_mem": [
+      {
+        "task-clock": 0.19238833333333336,
+        "cycles": 869655.032,
+        "cache-misses": 12973.666833333333,
+        "l2_cache_misses_from_dc_misses": 9753.321833333333,
+        "ls_dmnd_fills_from_sys.mem_io_local": 536.89375,
+        "ls_any_fills_from_sys.mem_io_local": 5774.4425
+      },
+      {
+        "task-clock": 0.18564750000000005,
+        "cycles": 838979.2156666666,
+        "cache-misses": 12980.010583333333,
+        "l2_cache_misses_from_dc_misses": 9693.85525,
+        "ls_dmnd_fills_from_sys.mem_io_local": 409.88491666666664,
+        "ls_any_fills_from_sys.mem_io_local": 4748.43125
+      },
+      {
+        "task-clock": 0.18535,
+        "cycles": 842974.2395,
+        "cache-misses": 12723.499333333333,
+        "l2_cache_misses_from_dc_misses": 9721.417416666667,
+        "ls_dmnd_fills_from_sys.mem_io_local": 518.3809166666666,
+        "ls_any_fills_from_sys.mem_io_local": 5020.580083333333
+      }
+    ]
+  },
+  "score_freq_16m": {
+    "compute_branch_tlb": [
+      {
+        "task-clock": 0.16097333333333333,
+        "cycles": 729886.3669166666,
+        "instructions": 1052408.6733333333,
+        "branch-misses": 3487.84575,
+        "l1_dtlb_misses": 4840.201416666667,
+        "l2_dtlb_misses": 797.7431666666666
+      },
+      {
+        "task-clock": 0.1780725,
+        "cycles": 797428.7499166667,
+        "instructions": 1052750.88575,
+        "branch-misses": 3509.242166666667,
+        "l1_dtlb_misses": 4818.7955,
+        "l2_dtlb_misses": 822.1321666666666
+      },
+      {
+        "task-clock": 0.16564500000000001,
+        "cycles": 745519.49625,
+        "instructions": 1052617.0175833334,
+        "branch-misses": 3494.102,
+        "l1_dtlb_misses": 4784.0304166666665,
+        "l2_dtlb_misses": 807.9764166666666
+      }
+    ],
+    "cache_mem": [
+      {
+        "task-clock": 0.16596749999999996,
+        "cycles": 751510.0061666666,
+        "cache-misses": 8429.474583333333,
+        "l2_cache_misses_from_dc_misses": 5456.099583333334,
+        "ls_dmnd_fills_from_sys.mem_io_local": 333.9655833333333,
+        "ls_any_fills_from_sys.mem_io_local": 3917.2815833333334
+      },
+      {
+        "task-clock": 0.15648333333333334,
+        "cycles": 708578.7545833334,
+        "cache-misses": 8552.017,
+        "l2_cache_misses_from_dc_misses": 5476.786166666667,
+        "ls_dmnd_fills_from_sys.mem_io_local": 454.5285,
+        "ls_any_fills_from_sys.mem_io_local": 3727.3890833333335
+      },
+      {
+        "task-clock": 0.15595166666666668,
+        "cycles": 707296.914,
+        "cache-misses": 8563.866166666667,
+        "l2_cache_misses_from_dc_misses": 5484.839166666667,
+        "ls_dmnd_fills_from_sys.mem_io_local": 374.0145,
+        "ls_any_fills_from_sys.mem_io_local": 3568.6213333333335
+      }
+    ]
+  },
+  "m2_T4096_16m": {
+    "compute_branch_tlb": [
+      {
+        "task-clock": 0.16485666666666665,
+        "cycles": 744902.5786666666,
+        "instructions": 1052386.3844166666,
+        "branch-misses": 3479.1384166666667,
+        "l1_dtlb_misses": 4158.199166666666,
+        "l2_dtlb_misses": 700.3131666666667
+      },
+      {
+        "task-clock": 0.17442166666666667,
+        "cycles": 782978.258,
+        "instructions": 1052588.3970833332,
+        "branch-misses": 3651.2879166666667,
+        "l1_dtlb_misses": 5286.330583333333,
+        "l2_dtlb_misses": 837.072
+      },
+      {
+        "task-clock": 0.16279583333333336,
+        "cycles": 727238.1388333334,
+        "instructions": 1052976.615,
+        "branch-misses": 3478.6181666666666,
+        "l1_dtlb_misses": 4561.959583333333,
+        "l2_dtlb_misses": 818.7284166666667
+      }
+    ],
+    "cache_mem": [
+      {
+        "task-clock": 0.16856833333333332,
+        "cycles": 763236.2783333333,
+        "cache-misses": 8650.527833333334,
+        "l2_cache_misses_from_dc_misses": 5636.716416666667,
+        "ls_dmnd_fills_from_sys.mem_io_local": 388.9311666666667,
+        "ls_any_fills_from_sys.mem_io_local": 3877.3075
+      },
+      {
+        "task-clock": 0.15023083333333334,
+        "cycles": 679289.3623333334,
+        "cache-misses": 8209.689416666666,
+        "l2_cache_misses_from_dc_misses": 5367.03875,
+        "ls_dmnd_fills_from_sys.mem_io_local": 562.4709166666667,
+        "ls_any_fills_from_sys.mem_io_local": 3669.66975
+      },
+      {
+        "task-clock": 0.1541975,
+        "cycles": 701478.5265833334,
+        "cache-misses": 8600.193833333333,
+        "l2_cache_misses_from_dc_misses": 5537.63,
+        "ls_dmnd_fills_from_sys.mem_io_local": 336.86625,
+        "ls_any_fills_from_sys.mem_io_local": 3900.54225
+      }
+    ]
+  },
+  "m3_iso_16m": {
+    "compute_branch_tlb": [
+      {
+        "task-clock": 0.1875633333333333,
+        "cycles": 845259.7146666667,
+        "instructions": 1059090.4438333334,
+        "branch-misses": 3512.7998333333335,
+        "l1_dtlb_misses": 5611.165,
+        "l2_dtlb_misses": 960.7165
+      },
+      {
+        "task-clock": 0.17532166666666663,
+        "cycles": 790054.1645,
+        "instructions": 1058623.0874166666,
+        "branch-misses": 3512.075333333333,
+        "l1_dtlb_misses": 5689.02625,
+        "l2_dtlb_misses": 1011.191
+      },
+      {
+        "task-clock": 0.16866166666666668,
+        "cycles": 756836.8663333333,
+        "instructions": 1058981.7429166667,
+        "branch-misses": 3455.775666666667,
+        "l1_dtlb_misses": 4997.041583333334,
+        "l2_dtlb_misses": 952.2970833333334
+      }
+    ],
+    "cache_mem": [
+      {
+        "task-clock": 0.16146499999999997,
+        "cycles": 733781.5535,
+        "cache-misses": 9301.762083333333,
+        "l2_cache_misses_from_dc_misses": 6183.569416666666,
+        "ls_dmnd_fills_from_sys.mem_io_local": 394.16175,
+        "ls_any_fills_from_sys.mem_io_local": 4069.7164166666666
+      },
+      {
+        "task-clock": 0.16770583333333336,
+        "cycles": 757395.27875,
+        "cache-misses": 9371.257083333334,
+        "l2_cache_misses_from_dc_misses": 6204.870916666667,
+        "ls_dmnd_fills_from_sys.mem_io_local": 490.16125,
+        "ls_any_fills_from_sys.mem_io_local": 4344.8935
+      },
+      {
+        "task-clock": 0.16750416666666668,
+        "cycles": 761911.269,
+        "cache-misses": 9118.746333333333,
+        "l2_cache_misses_from_dc_misses": 5928.777083333333,
+        "ls_dmnd_fills_from_sys.mem_io_local": 451.60991666666666,
+        "ls_any_fills_from_sys.mem_io_local": 4269.57325
+      }
+    ]
+  },
+  "m3_16m": {
+    "compute_branch_tlb": [
+      {
+        "task-clock": 0.19615333333333332,
+        "cycles": 883921.44425,
+        "instructions": 1069967.8425,
+        "branch-misses": 3535.6521666666667,
+        "l1_dtlb_misses": 4454.602083333333,
+        "l2_dtlb_misses": 1075.4325
+      },
+      {
+        "task-clock": 0.18090833333333334,
+        "cycles": 815682.3678333333,
+        "instructions": 1069633.88425,
+        "branch-misses": 3520.50425,
+        "l1_dtlb_misses": 5534.741083333333,
+        "l2_dtlb_misses": 1188.6848333333332
+      },
+      {
+        "task-clock": 0.17428416666666666,
+        "cycles": 785588.09475,
+        "instructions": 1069563.90325,
+        "branch-misses": 3515.8106666666667,
+        "l1_dtlb_misses": 5531.438916666667,
+        "l2_dtlb_misses": 1191.2816666666668
+      }
+    ],
+    "cache_mem": [
+      {
+        "task-clock": 0.18339250000000004,
+        "cycles": 837252.3945833333,
+        "cache-misses": 11019.844416666667,
+        "l2_cache_misses_from_dc_misses": 7702.091,
+        "ls_dmnd_fills_from_sys.mem_io_local": 363.00458333333336,
+        "ls_any_fills_from_sys.mem_io_local": 4529.26425
+      },
+      {
+        "task-clock": 0.17761000000000002,
+        "cycles": 804332.9574166667,
+        "cache-misses": 10761.80625,
+        "l2_cache_misses_from_dc_misses": 7362.34125,
+        "ls_dmnd_fills_from_sys.mem_io_local": 405.63708333333335,
+        "ls_any_fills_from_sys.mem_io_local": 5123.688083333333
+      },
+      {
+        "task-clock": 0.1948233333333333,
+        "cycles": 875196.57125,
+        "cache-misses": 10873.771916666667,
+        "l2_cache_misses_from_dc_misses": 7394.817,
+        "ls_dmnd_fills_from_sys.mem_io_local": 606.4489166666667,
+        "ls_any_fills_from_sys.mem_io_local": 6006.77825
+      }
+    ]
+  },
+  "score_freq_32m": {
+    "compute_branch_tlb": [
+      {
+        "task-clock": 0.16355749999999997,
+        "cycles": 733842.823,
+        "instructions": 1048009.3655833333,
+        "branch-misses": 3508.3639166666667,
+        "l1_dtlb_misses": 4022.9825,
+        "l2_dtlb_misses": 612.2675
+      },
+      {
+        "task-clock": 0.15806916666666662,
+        "cycles": 715365.2059166667,
+        "instructions": 1047647.5238333333,
+        "branch-misses": 3511.2928333333334,
+        "l1_dtlb_misses": 4448.85175,
+        "l2_dtlb_misses": 712.0695
+      },
+      {
+        "task-clock": 0.14907999999999996,
+        "cycles": 676063.1100833333,
+        "instructions": 1048034.0126666666,
+        "branch-misses": 3487.05,
+        "l1_dtlb_misses": 2751.7054166666667,
+        "l2_dtlb_misses": 616.1895833333333
+      }
+    ],
+    "cache_mem": [
+      {
+        "task-clock": 0.13550166666666666,
+        "cycles": 613993.1605,
+        "cache-misses": 7248.951416666667,
+        "l2_cache_misses_from_dc_misses": 4620.8875,
+        "ls_dmnd_fills_from_sys.mem_io_local": 523.0341666666667,
+        "ls_any_fills_from_sys.mem_io_local": 2992.4656666666665
+      },
+      {
+        "task-clock": 0.15899083333333336,
+        "cycles": 715020.00425,
+        "cache-misses": 8039.788083333333,
+        "l2_cache_misses_from_dc_misses": 5024.333166666666,
+        "ls_dmnd_fills_from_sys.mem_io_local": 237.67275,
+        "ls_any_fills_from_sys.mem_io_local": 3856.95825
+      },
+      {
+        "task-clock": 0.1570625,
+        "cycles": 702462.8918333333,
+        "cache-misses": 7808.224,
+        "l2_cache_misses_from_dc_misses": 4936.463916666667,
+        "ls_dmnd_fills_from_sys.mem_io_local": 359.44533333333334,
+        "ls_any_fills_from_sys.mem_io_local": 3472.5468333333333
+      }
+    ]
+  },
+  "m3_32m": {
+    "compute_branch_tlb": [
+      {
+        "task-clock": 0.15680500000000003,
+        "cycles": 705455.144,
+        "instructions": 1063655.268,
+        "branch-misses": 3483.57425,
+        "l1_dtlb_misses": 2604.7514166666665,
+        "l2_dtlb_misses": 838.5551666666667
+      },
+      {
+        "task-clock": 0.16780083333333337,
+        "cycles": 760710.64575,
+        "instructions": 1063412.8209166666,
+        "branch-misses": 3514.5978333333333,
+        "l1_dtlb_misses": 5421.939833333333,
+        "l2_dtlb_misses": 928.8609166666666
+      },
+      {
+        "task-clock": 0.16837916666666664,
+        "cycles": 761544.3634166666,
+        "instructions": 1063797.0233333334,
+        "branch-misses": 3519.7765833333333,
+        "l1_dtlb_misses": 3833.4134166666668,
+        "l2_dtlb_misses": 744.487
+      }
+    ],
+    "cache_mem": [
+      {
+        "task-clock": 0.18550583333333331,
+        "cycles": 841225.3584166666,
+        "cache-misses": 9747.575583333333,
+        "l2_cache_misses_from_dc_misses": 6774.976583333333,
+        "ls_dmnd_fills_from_sys.mem_io_local": 478.48475,
+        "ls_any_fills_from_sys.mem_io_local": 4485.783666666666
+      },
+      {
+        "task-clock": 0.1763741666666667,
+        "cycles": 794396.5386666667,
+        "cache-misses": 9863.512083333333,
+        "l2_cache_misses_from_dc_misses": 6675.54725,
+        "ls_dmnd_fills_from_sys.mem_io_local": 400.17041666666665,
+        "ls_any_fills_from_sys.mem_io_local": 4885.265083333334
+      },
+      {
+        "task-clock": 0.17950249999999998,
+        "cycles": 808335.0439166666,
+        "cache-misses": 9826.672333333334,
+        "l2_cache_misses_from_dc_misses": 6578.77325,
+        "ls_dmnd_fills_from_sys.mem_io_local": 535.0684166666666,
+        "ls_any_fills_from_sys.mem_io_local": 4961.20425
+      }
+    ]
+  }
+}

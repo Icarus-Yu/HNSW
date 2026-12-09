@@ -46,6 +46,9 @@ def main() -> None:
         ("m2_T512_8m", ["--replica-mode", "score_file", "--replica-score-file", str(score_dir / "m2_T512.bin"), "--replica-budget-bytes", str(budget_8m)]),
         ("m2_T4096_8m", ["--replica-mode", "score_file", "--replica-score-file", str(score_dir / "m2_T4096.bin"), "--replica-budget-bytes", str(budget_8m)]),
         ("rmatch_m2_8m", ["--replica-mode", "random_matched", "--replica-ref-mode", "score_file", "--replica-score-file", str(score_dir / "m2_T4096.bin"), "--replica-budget-bytes", str(budget_8m), "--replica-seed", "20261208"]),
+        ("m3_greedy_8m", ["--replica-mode", "score_file", "--replica-score-file", str(score_dir / "m3_greedy.bin"), "--replica-budget-bytes", str(budget_8m)]),
+        ("m3_iso_8m", ["--replica-mode", "score_file", "--replica-score-file", str(score_dir / "m3_iso_density.bin"), "--replica-budget-bytes", str(budget_8m)]),
+        ("m3_8m", ["--replica-mode", "mask_file", "--replica-mask-file", str(score_dir / "m3_8m.mask"), "--replica-budget-bytes", str(budget_8m)]),
     ]
 
     results = []

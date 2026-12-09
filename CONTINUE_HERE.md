@@ -1,6 +1,6 @@
 # 继续工作：HGraph 图重排与邻居副本选择
 
-更新：2026-12-08，Asia/Shanghai。
+更新：2026-12-09，Asia/Shanghai。
 
 ## 当前决定与工程起点
 
@@ -29,10 +29,13 @@
   - [x] Step 2.2：完成 `SIFT1M`（16 组：`64B` vs `512B`、分桶耗时、`score_freq`、差分 `perf`）与 `SIFT-100K`（分桶 + 多维无复用差分 `perf` 归因 `diff_perf_ef100.csv`）真机归因；
   - [x] Step 2.3：完成 VSAG 访存事件流/布局导出（`bench_hgraph --trace-out`）与独立 `16-way` LRU 模拟器回放（[lru_cache_sim.hpp](experiments/vsag/lru_cache_sim.hpp)、[replay_lru.cpp](experiments/vsag/replay_lru.cpp)）。
 - [x] **Step 3：主存储图重排底座 + 一致性校验**（完整总结见 [Step 3 总结](reports/Step3_图重排底座与算法实证总结.md)，补丁 [0003-step3-graph-reorder.patch](experiments/vsag/patches/0003-step3-graph-reorder.patch)）：实现 `HGraph::ReorderGraph` 全结构重映射与 `mst`（KBest 算法 2）/ `mst_dfs`（子树重分支优先 DFS）/ `rcm` 三种静态重排，校验 `SIFT-100K` 与 `SIFT1M` 重排及序列化重加载后 `top-10` 与 `dist_cmp` 100% 一致；5 轮评测与 `16 MiB` LRU 回放确认 **`mst_dfs`** 最优（`SIFT1M` QPS `+10.55%`、L3 命中率 `18.90% → 24.80%`），并已缓存 `_mst_dfs.vsag` / `_rcm.vsag` / `_mst.vsag` 静态重排索引。
-- [ ] **Step 4：M1 → M2 → M3 副本选择实现与全组硬件验证**
+- [x] **Step 4：M1 → M2 → M3 副本选择实现与全组硬件验证**
   - [x] Step 4.1–4.2（M1 & M2 阶段，总结见 [Step 4 M1/M2 总结](reports/Step4_M1_M2副本选择实证总结.md)，复盘与路线调整见 [Step 4 问题诊断与后续计划](reports/Step4_问题诊断_核心问答与后续计划.md)，补丁 [0004-step4-m1-m2-selection.patch](experiments/vsag/patches/0004-step4-m1-m2-selection.patch)）：在 `mst_dfs` 底图上完成 `none`/`prefix`/`random`/`random_matched`/`M1`/`M1_low`/`score_freq`/`M2` 全部对照、预算扫描、`16 MiB` LRU 回放与 `ef_search` 曲线；
-  - [ ] Step 4.3（M3、高维/偏斜扩展与 `perf` 硬件验证）：实现 M3 事件级轨迹回放缓存风险—收益模型，开启 `perf_event_paranoid=1` 后做全组硬件计数验证，并按 [后续计划](reports/Step4_问题诊断_核心问答与后续计划.md) 补测高维（`GIST1M` 类）或偏斜查询负载。
-- [ ] **Step 5：执行层读序重排（C）消融与论文图表整理**
+  - [x] Step 4.3（M3、真机差分 `perf` 与 2×2 因子扩展验证，总结见 [Step 4.3 完整总结](reports/Step4_M3与扩展验证完整总结.md)，补丁 [0005-step4-m3-selection.patch](experiments/vsag/patches/0005-step4-m3-selection.patch)）：实现多级缓存 M3 风险—收益模型（[select_m3.cpp](experiments/vsag/select_m3.cpp)），通过 15 模式 100% 一致性校验，开启 `perf_event_paranoid=1` 完成 `SIFT-100K`/`SIFT1M` 与 `{128D, 960D} × {Uniform, Zipfian}` 2×2 扩展负载（含 `HD960` `mst_dfs` `+20.05%` 重排验证与 `1.73 GiB` 全量 PRS 对照）的无复用差分 `perf` 归因，实证闭环回答 Q1–Q6。
+- [ ] **Step 4.4（下一步必做）：M3 模型修正与“部分邻居副本 + 960D 预取深度”突破**
+  1. **修复 M3 模型本身的问题**：在 [select_m3.cpp](experiments/vsag/select_m3.cpp) 中计入高频热核紧凑副本替代离散主编码带来的工作集净缩减红利（解决 `SIFT1M-Zipf` 上过度保守止损于 `5.48 MiB`、落后 `score_freq` 的问题），同时保留 `SIFT-100K` / `HD960-Zipf` 的 L3 防污染止损能力。
+  2. **部分邻居副本（边级选择）+ 960D 预取深度检查**：利用 `visited` 过滤特性（128D 约 `40%`、960D 约 `70%–80%` 邻居不被计算）只打包高频冷邻居前缀至副本区（零额外查表），并检查/调整 `prefetch_depth_code_`（突破默认 `64B` 对 `960B` 向量的预取不足），在 `HD960-100K-Zipf` 与 `SIFT1M-Zipf` 上验证端到端收益。
+- [ ] **Step 5：执行层读序重排（C）消融（暂缓，按需推进）与论文图表整理**
 
 ---
 
@@ -79,9 +82,9 @@
    - **M3（主方法）**：直接复用 Step 2 的组相联 LRU 回放器，完成“重用距离冷读取标记 → 单节点粗选 Top-$K$ → 逐批注入 $S$ 迭代精选”。
 3. 在独立测试集上输出 Recall@10–QPS、P95 延迟，并用 `perf stat` 验证 M3 选集在 `LLC-load-misses` 上的改善方向与模型预测一致。
 
-### Step 5：执行层补充（C）消融与论文收尾
-1. 在 `BasicSearcher::visit()` 滤出 `to_be_visited_id` 后增加独立开关：按实际内存地址升序排列后再预取与算距离，量化“调序本身”与“建副本”各自的收益边界。
-2. 条件允许时补测高维数据集（如 GIST1M 类 960 维或大模型文本 Embedding），整理全套消融图表与硬件归因数据，撰写论文。
+### Step 5：执行层补充（C）消融（暂缓）与论文收尾
+1. （暂缓，按需推进）在 `BasicSearcher::visit()` 滤出 `to_be_visited_id` 后增加独立开关：按实际内存地址升序排列后再预取与算距离，量化“调序本身”与“建副本”各自的收益边界。
+2. 整理全套消融图表（重排 vs 部分邻居副本 vs M3 止损与硬件归因数据），撰写论文。
 
 ---
 

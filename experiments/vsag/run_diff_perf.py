@@ -147,9 +147,123 @@ def read_case_bench(case_dir: Path) -> tuple[str, str, str]:
     return qps_str, hit_cmp_str, fall_cmp_str
 
 
+def build_preset_spec(preset: str) -> dict:
+    hd_dir = ROOT / "experiments/data/hd960"
+    if preset == "step4_sift100k":
+        sdir = DATA_DIR / "scores_sift100k_mst_dfs_ef100"
+        b8, b16 = 8 * 1024 * 1024, 16 * 1024 * 1024
+        return {
+            "dataset": "sift100k",
+            "base": DATA_DIR / "sift_100k_base.fvecs",
+            "query": DATA_DIR / "sift_query_test_9000.fvecs",
+            "gt": DATA_DIR / "sift_100k_gt_test_9000.ivecs",
+            "index": DATA_DIR / "sift100k_sq8_m32_efc200_mst_dfs.vsag",
+            "out_dir": VSAG_DIR / "results/local_7735h/step4_m3_sift100k_mst_dfs",
+            "nq": 9000,
+            "cases": [
+                ("none_0m", ["--replica-mode", "none"]),
+                ("prefix_16m", ["--replica-mode", "prefix", "--replica-budget-bytes", str(b16)]),
+                ("m1_T4096_16m", ["--replica-mode", "m1", "--replica-threshold", "4096", "--replica-budget-bytes", str(b16)]),
+                ("score_freq_8m", ["--replica-mode", "freq_file", "--replica-freq-file", str(sdir / "sample_freq.bin"), "--replica-budget-bytes", str(b8)]),
+                ("score_freq_16m", ["--replica-mode", "freq_file", "--replica-freq-file", str(sdir / "sample_freq.bin"), "--replica-budget-bytes", str(b16)]),
+                ("m2_T4096_16m", ["--replica-mode", "score_file", "--replica-score-file", str(sdir / "m2_T4096.bin"), "--replica-budget-bytes", str(b16)]),
+                ("m3_iso_16m", ["--replica-mode", "score_file", "--replica-score-file", str(sdir / "m3_iso_density.bin"), "--replica-budget-bytes", str(b16)]),
+                ("m3_8m", ["--replica-mode", "mask_file", "--replica-mask-file", str(sdir / "m3_8m.mask"), "--replica-budget-bytes", str(b8)]),
+                ("m3_16m", ["--replica-mode", "mask_file", "--replica-mask-file", str(sdir / "m3_16m.mask"), "--replica-budget-bytes", str(b16)]),
+            ],
+        }
+    if preset == "step4_sift1m":
+        sdir = DATA_DIR / "scores_sift1m_mst_dfs_ef100"
+        b16, b64 = 16 * 1024 * 1024, 64 * 1024 * 1024
+        return {
+            "dataset": "sift1m",
+            "base": DATA_DIR / "sift_base.fvecs",
+            "query": DATA_DIR / "sift_query_test_9000.fvecs",
+            "gt": DATA_DIR / "sift_gt_test_9000.ivecs",
+            "index": DATA_DIR / "sift1m_sq8_m32_efc200_mst_dfs.vsag",
+            "out_dir": VSAG_DIR / "results/local_7735h/step4_m3_sift1m_mst_dfs",
+            "nq": 9000,
+            "cases": [
+                ("none_0m", ["--replica-mode", "none"]),
+                ("prefix_16m", ["--replica-mode", "prefix", "--replica-budget-bytes", str(b16)]),
+                ("m1_T4096_16m", ["--replica-mode", "m1", "--replica-threshold", "4096", "--replica-budget-bytes", str(b16)]),
+                ("score_freq_16m", ["--replica-mode", "freq_file", "--replica-freq-file", str(sdir / "sample_freq.bin"), "--replica-budget-bytes", str(b16)]),
+                ("m2_T4096_16m", ["--replica-mode", "score_file", "--replica-score-file", str(sdir / "m2_T4096.bin"), "--replica-budget-bytes", str(b16)]),
+                ("m3_16m", ["--replica-mode", "mask_file", "--replica-mask-file", str(sdir / "m3_16m.mask"), "--replica-budget-bytes", str(b16)]),
+                ("prefix_64m", ["--replica-mode", "prefix", "--replica-budget-bytes", str(b64)]),
+                ("m1_T4096_64m", ["--replica-mode", "m1", "--replica-threshold", "4096", "--replica-budget-bytes", str(b64)]),
+                ("score_freq_64m", ["--replica-mode", "freq_file", "--replica-freq-file", str(sdir / "sample_freq.bin"), "--replica-budget-bytes", str(b64)]),
+                ("m2_T4096_64m", ["--replica-mode", "score_file", "--replica-score-file", str(sdir / "m2_T4096.bin"), "--replica-budget-bytes", str(b64)]),
+                ("m3_iso_64m", ["--replica-mode", "score_file", "--replica-score-file", str(sdir / "m3_iso_density.bin"), "--replica-budget-bytes", str(b64)]),
+                ("m3_64m", ["--replica-mode", "mask_file", "--replica-mask-file", str(sdir / "m3_64m.mask"), "--replica-budget-bytes", str(b64)]),
+            ],
+        }
+    if preset == "step4_sift1m_zipf":
+        sdir = DATA_DIR / "scores_sift1m_zipf_mst_dfs_ef100"
+        b16, b32 = 16 * 1024 * 1024, 32 * 1024 * 1024
+        return {
+            "dataset": "sift1m_zipf",
+            "base": DATA_DIR / "sift_base.fvecs",
+            "query": DATA_DIR / "sift_zipf_test_4000.fvecs",
+            "gt": DATA_DIR / "sift_zipf_gt_test_4000.ivecs",
+            "index": DATA_DIR / "sift1m_sq8_m32_efc200_mst_dfs.vsag",
+            "out_dir": VSAG_DIR / "results/local_7735h/step4_ext_sift1m_zipf",
+            "nq": 4000,
+            "cases": [
+                ("none_0m", ["--replica-mode", "none"]),
+                ("prefix_16m", ["--replica-mode", "prefix", "--replica-budget-bytes", str(b16)]),
+                ("m1_T4096_16m", ["--replica-mode", "m1", "--replica-threshold", "4096", "--replica-budget-bytes", str(b16)]),
+                ("score_freq_16m", ["--replica-mode", "freq_file", "--replica-freq-file", str(sdir / "sample_freq.bin"), "--replica-budget-bytes", str(b16)]),
+                ("m2_T4096_16m", ["--replica-mode", "score_file", "--replica-score-file", str(sdir / "m2_T4096.bin"), "--replica-budget-bytes", str(b16)]),
+                ("m3_iso_16m", ["--replica-mode", "score_file", "--replica-score-file", str(sdir / "m3_iso_density.bin"), "--replica-budget-bytes", str(b16)]),
+                ("m3_16m", ["--replica-mode", "mask_file", "--replica-mask-file", str(sdir / "m3_16m.mask"), "--replica-budget-bytes", str(b16)]),
+                ("score_freq_32m", ["--replica-mode", "freq_file", "--replica-freq-file", str(sdir / "sample_freq.bin"), "--replica-budget-bytes", str(b32)]),
+                ("m3_32m", ["--replica-mode", "mask_file", "--replica-mask-file", str(sdir / "m3_32m.mask"), "--replica-budget-bytes", str(b32)]),
+            ],
+        }
+    if preset in {"step4_hd960_uniform", "step4_hd960_zipf"}:
+        kind = "uniform" if preset.endswith("uniform") else "zipf"
+        sdir = hd_dir / f"scores_hd960_{kind}_mst_dfs_ef100"
+        b64, b128 = 64 * 1024 * 1024, 128 * 1024 * 1024
+        return {
+            "dataset": f"hd960_{kind}",
+            "base": hd_dir / "hd960_100k_base.fvecs",
+            "query": hd_dir / f"hd960_{kind}_test_3000.fvecs",
+            "gt": hd_dir / f"hd960_{kind}_gt_test_3000.ivecs",
+            "index": hd_dir / "hd960_100k_sq8_m32_efc200_mst_dfs.vsag",
+            "out_dir": VSAG_DIR / f"results/local_7735h/step4_ext_hd960_{kind}",
+            "nq": 3000,
+            "cases": [
+                ("none_0m", ["--replica-mode", "none"]),
+                ("prefix_64m", ["--replica-mode", "prefix", "--replica-budget-bytes", str(b64)]),
+                ("m1_T4096_64m", ["--replica-mode", "m1", "--replica-threshold", "4096", "--replica-budget-bytes", str(b64)]),
+                ("score_freq_64m", ["--replica-mode", "freq_file", "--replica-freq-file", str(sdir / "sample_freq.bin"), "--replica-budget-bytes", str(b64)]),
+                ("m2_T4096_64m", ["--replica-mode", "score_file", "--replica-score-file", str(sdir / "m2_T4096.bin"), "--replica-budget-bytes", str(b64)]),
+                ("m3_iso_64m", ["--replica-mode", "score_file", "--replica-score-file", str(sdir / "m3_iso_density.bin"), "--replica-budget-bytes", str(b64)]),
+                ("m3_64m", ["--replica-mode", "mask_file", "--replica-mask-file", str(sdir / "m3_64m.mask"), "--replica-budget-bytes", str(b64)]),
+                ("score_freq_128m", ["--replica-mode", "freq_file", "--replica-freq-file", str(sdir / "sample_freq.bin"), "--replica-budget-bytes", str(b128)]),
+                ("m3_128m", ["--replica-mode", "mask_file", "--replica-mask-file", str(sdir / "m3_128m.mask"), "--replica-budget-bytes", str(b128)]),
+                ("full_prs_d1.0", ["--replica-mode", "prefix", "--replica-delta", "1.0"]),
+            ],
+        }
+    raise ValueError(f"Unknown preset: {preset}")
+
+
 def main() -> None:
     p = argparse.ArgumentParser(description="Multi-counter differential perf attribution")
     p.add_argument("--dataset", choices=sorted(DATASETS), default="sift100k")
+    p.add_argument(
+        "--preset",
+        choices=[
+            "",
+            "step4_sift100k",
+            "step4_sift1m",
+            "step4_sift1m_zipf",
+            "step4_hd960_uniform",
+            "step4_hd960_zipf",
+        ],
+        default="",
+    )
     p.add_argument("--ef", type=int, default=100)
     p.add_argument("--low", type=int, default=1)
     p.add_argument("--high", type=int, default=5)
@@ -158,19 +272,48 @@ def main() -> None:
     args = p.parse_args()
 
     check_perf_allowed()
-    ds = DATASETS[args.dataset]
-    out_dir: Path = args.out_dir or ds["default_out"]
-    out_dir.mkdir(parents=True, exist_ok=True)
     env = make_env()
-    freq_path = DATA_DIR / f"sample1k_ef{args.ef}_freq.bin"
 
+    if args.preset:
+        spec = build_preset_spec(args.preset)
+        ds_name = spec["dataset"]
+        base_path = spec["base"]
+        query_path = spec["query"]
+        gt_path = spec["gt"]
+        index_path = spec["index"]
+        out_dir: Path = args.out_dir or spec["out_dir"]
+        nq = spec["nq"]
+        case_list: list[tuple[str, list[str]]] = spec["cases"]
+    else:
+        ds = DATASETS[args.dataset]
+        ds_name = args.dataset
+        base_path = ds["base"]
+        query_path = DATA_DIR / "sift_query_test_9000.fvecs"
+        gt_path = ds["gt"]
+        index_path = ds["index"]
+        out_dir = args.out_dir or ds["default_out"]
+        nq = ds["nq"]
+        freq_path = DATA_DIR / f"sample1k_ef{args.ef}_freq.bin"
+        case_list = []
+        for name, mode, delta, align, budget in ds["cases"]:
+            extra = [
+                "--replica-mode", mode,
+                "--replica-delta", str(delta),
+                "--replica-align", str(align),
+                "--replica-budget-bytes", str(budget),
+            ]
+            if mode == "freq_file":
+                extra.extend(["--replica-freq-file", str(freq_path)])
+            case_list.append((name, extra))
+
+    out_dir.mkdir(parents=True, exist_ok=True)
     rows_out = []
     raw_trials = {}
-    for name, mode, delta, align, budget in ds["cases"]:
-        case_dir = out_dir / name
+    for name, extra in case_list:
+        case_dir = out_dir / "budget_sweep" / name if (out_dir / "budget_sweep" / name).is_dir() else (out_dir / name)
         base_args = [
             "--mode", "fvecs",
-            "--dataset-name", args.dataset,
+            "--dataset-name", ds_name,
             "--variant", name,
             "--quantization", "sq8",
             "--n", "0",
@@ -178,21 +321,15 @@ def main() -> None:
             "--max-degree", "32",
             "--ef-construction", "200",
             "--ef-list", str(args.ef),
-            "--replica-mode", mode,
-            "--replica-delta", str(delta),
-            "--replica-align", str(align),
-            "--replica-budget-bytes", str(budget),
-            "--base", str(ds["base"]),
-            "--query", str(DATA_DIR / "sift_query_test_9000.fvecs"),
-            "--gt", str(ds["gt"]),
-            "--load-index", str(ds["index"]),
-        ]
-        if mode == "freq_file":
-            base_args.extend(["--replica-freq-file", str(freq_path)])
+            "--base", str(base_path),
+            "--query", str(query_path),
+            "--gt", str(gt_path),
+            "--load-index", str(index_path),
+        ] + extra
 
-        print(f"[diff-perf] {args.dataset}/{name} (trials={args.trials}, {args.high}-{args.low} repeats)", flush=True)
-        ga, ta = measure_group_diff(base_args, EVENT_GROUPS["compute_branch_tlb"], args.low, args.high, ds["nq"], args.trials, env)
-        gb, tb = measure_group_diff(base_args, EVENT_GROUPS["cache_mem"], args.low, args.high, ds["nq"], args.trials, env)
+        print(f"[diff-perf] {ds_name}/{name} (trials={args.trials}, {args.high}-{args.low} repeats)", flush=True)
+        ga, ta = measure_group_diff(base_args, EVENT_GROUPS["compute_branch_tlb"], args.low, args.high, nq, args.trials, env)
+        gb, tb = measure_group_diff(base_args, EVENT_GROUPS["cache_mem"], args.low, args.high, nq, args.trials, env)
 
         qps_str, hit_cmp_str, fall_cmp_str = read_case_bench(case_dir)
         ghz_a = ga["cycles"] / (ga["task-clock"] * 1e6) if ga["task-clock"] > 0 else 0.0
@@ -200,7 +337,7 @@ def main() -> None:
         ipc = ga["instructions"] / ga["cycles"] if ga["cycles"] > 0 else 0.0
 
         row = {
-            "dataset": args.dataset,
+            "dataset": ds_name,
             "case": name,
             "ef": args.ef,
             "trials": args.trials,

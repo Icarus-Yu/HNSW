@@ -1,0 +1,8 @@
+{
+  "ids_100pct_equal": true,
+  "recall_at_10": 0.939533333,
+  "mean_dist_cmp": 689.398333,
+  "orig_qps": 4327.77693,
+  "mst_dfs_qps": 5195.57734,
+  "speedup_pct": 20.051874762408328
+}
