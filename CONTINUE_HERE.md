@@ -1,6 +1,6 @@
 # 继续工作：HGraph 图重排与邻居副本选择
 
-更新：2026-12-09，Asia/Shanghai。
+更新：2026-12-11，Asia/Shanghai。
 
 ## 当前决定与工程起点
 
@@ -29,10 +29,10 @@
   - [x] Step 2.2：完成 `SIFT1M`（16 组：`64B` vs `512B`、分桶耗时、`score_freq`、差分 `perf`）与 `SIFT-100K`（分桶 + 多维无复用差分 `perf` 归因 `diff_perf_ef100.csv`）真机归因；
   - [x] Step 2.3：完成 VSAG 访存事件流/布局导出（`bench_hgraph --trace-out`）与独立 `16-way` LRU 模拟器回放（[lru_cache_sim.hpp](experiments/vsag/lru_cache_sim.hpp)、[replay_lru.cpp](experiments/vsag/replay_lru.cpp)）。
 - [x] **Step 3：主存储图重排底座 + 一致性校验**（完整总结见 [Step 3 总结](reports/Step3_图重排底座与算法实证总结.md)，补丁 [0003-step3-graph-reorder.patch](experiments/vsag/patches/0003-step3-graph-reorder.patch)）：实现 `HGraph::ReorderGraph` 全结构重映射与 `mst`（KBest 算法 2）/ `mst_dfs`（子树重分支优先 DFS）/ `rcm` 三种静态重排，校验 `SIFT-100K` 与 `SIFT1M` 重排及序列化重加载后 `top-10` 与 `dist_cmp` 100% 一致；5 轮评测与 `16 MiB` LRU 回放确认 **`mst_dfs`** 最优（`SIFT1M` QPS `+10.55%`、L3 命中率 `18.90% → 24.80%`），并已缓存 `_mst_dfs.vsag` / `_rcm.vsag` / `_mst.vsag` 静态重排索引。
-- [x] **Step 4：M1 → M2 → M3 副本选择实现与全组硬件验证**
-  - [x] Step 4.1–4.2（M1 & M2 阶段，总结见 [Step 4 M1/M2 总结](reports/Step4_M1_M2副本选择实证总结.md)，复盘与路线调整见 [Step 4 问题诊断与后续计划](reports/Step4_问题诊断_核心问答与后续计划.md)，补丁 [0004-step4-m1-m2-selection.patch](experiments/vsag/patches/0004-step4-m1-m2-selection.patch)）：在 `mst_dfs` 底图上完成 `none`/`prefix`/`random`/`random_matched`/`M1`/`M1_low`/`score_freq`/`M2` 全部对照、预算扫描、`16 MiB` LRU 回放与 `ef_search` 曲线；
-  - [x] Step 4.3（M3、真机差分 `perf` 与 2×2 因子扩展验证，总结见 [Step 4.3 完整总结](reports/Step4_M3与扩展验证完整总结.md)，补丁 [0005-step4-m3-selection.patch](experiments/vsag/patches/0005-step4-m3-selection.patch)）：实现多级缓存 M3 风险—收益模型（[select_m3.cpp](experiments/vsag/select_m3.cpp)），通过 15 模式 100% 一致性校验，开启 `perf_event_paranoid=1` 完成 `SIFT-100K`/`SIFT1M` 与 `{128D, 960D} × {Uniform, Zipfian}` 2×2 扩展负载（含 `HD960` `mst_dfs` `+20.05%` 重排验证与 `1.73 GiB` 全量 PRS 对照）的无复用差分 `perf` 归因，实证闭环回答 Q1–Q6。
-- [x] **Step 4.4（已完成）：M3 模型修正与“部分邻居副本 + 960D 预取深度”验证**（详见 [Step 4.3 完整总结 §五](reports/Step4_M3与扩展验证完整总结.md)，补丁 [0006-step4-4-partial-replica.patch](experiments/vsag/patches/0006-step4-4-partial-replica.patch)）：
+- [x] **Step 4：M1 → M2 → M3 副本选择实现与全组硬件验证**（合并完整总结见 [Step 4 完整总结](reports/Step4_副本选择与扩展实证完整总结.md)，全项目综合分析见 [实验总览与深度微架构分析总结](reports/实验总览与深度微架构分析总结.md)）
+  - [x] Step 4.1–4.2（M1 & M2 阶段，补丁 [0004-step4-m1-m2-selection.patch](experiments/vsag/patches/0004-step4-m1-m2-selection.patch)）：在 `mst_dfs` 底图上完成 `none`/`prefix`/`random`/`random_matched`/`M1`/`M1_low`/`score_freq`/`M2` 全部对照、预算扫描、`16 MiB` LRU 回放与 `ef_search` 曲线；
+  - [x] Step 4.3（M3、真机差分 `perf` 与 2×2 因子扩展验证，补丁 [0005-step4-m3-selection.patch](experiments/vsag/patches/0005-step4-m3-selection.patch)）：实现多级缓存 M3 风险—收益模型（[select_m3.cpp](experiments/vsag/select_m3.cpp)），通过 15 模式 100% 一致性校验，开启 `perf_event_paranoid=1` 完成 `SIFT-100K`/`SIFT1M` 与 `{128D, 960D} × {Uniform, Zipfian}` 2×2 扩展负载（含 `HD960` `mst_dfs` `+20.05%` 重排验证与 `1.73 GiB` 全量 PRS 对照）的无复用差分 `perf` 归因，实证闭环回答 Q1–Q6。
+- [x] **Step 4.4（已完成）：M3 模型修正与“部分邻居副本 + 960D 预取深度”验证**（详见 [Step 4 完整总结 §四–§五](reports/Step4_副本选择与扩展实证完整总结.md)，补丁 [0006-step4-4-partial-replica.patch](experiments/vsag/patches/0006-step4-4-partial-replica.patch)）：
   1. **M3 净充数工作集替换修正**：`net_fill = max(0, rep_cold - main_miss)` 使 `SIFT1M-Zipf` `m3_net_32m` 达到 `6,551.1 QPS (+14.48%)` / `diff_qps = 6,851.6 (+19.79%)`（`IPC 1.588`，`l2_dtlb -48.2%`），同时保留 `SIFT-100K` 与 `HD960-Zipf` 防污染止损；
   2. **部分邻居副本（`32-bit edge_masks`）+ 960D `prefetch_depth_code` 检查**：实证单次展开拆分为 `QueryByReplica + Query` 会破坏 `Batch4` SIMD 吞吐（`partial_m3_16m` `+5.14%` 低于整组 `m3_net_16m` `+13.37%`），且 `prefetch_depth=15` 挤占 CPU LFB 无法挽救 960D L3/TLB 悬崖。
 - [ ] **Step 5：执行层读序重排（C）消融（暂缓，按需推进）与论文图表整理**
