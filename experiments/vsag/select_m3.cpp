@@ -362,6 +362,7 @@ evaluate_under_S(const LayoutData& layout,
                  double eta_l2,
                  double beta,
                  double gamma,
+                 uint32_t min_exp_cnt,
                  const EvalResult* prev_eval,
                  const std::vector<uint32_t>* newly_added_nodes) {
     const auto t0 = std::chrono::steady_clock::now();
@@ -542,7 +543,7 @@ evaluate_under_S(const LayoutData& layout,
 
     for (size_t i = 0; i < num_active; ++i) {
         const uint32_t nid = ai.active_nodes[i];
-        if (sel_mask[nid] != 0) {
+        if (sel_mask[nid] != 0 || out.exp_cnt[i] < min_exp_cnt) {
             out.gain[i] = 0.0;
             continue;
         }
@@ -597,6 +598,8 @@ main(int argc, char** argv) try {
     double eta_l2 = 0.22;
     double beta = 1.00;
     double gamma = 0.05;
+    uint32_t min_exp_cnt = 2;
+    double meta_tax_weight = 1.00;
     int num_batches = 10;
     int topk_mult = 5;
     bool skip_stage1 = false;
@@ -622,6 +625,8 @@ main(int argc, char** argv) try {
         else if (arg == "--eta-l2") eta_l2 = std::stod(next("--eta-l2"));
         else if (arg == "--beta") beta = std::stod(next("--beta"));
         else if (arg == "--gamma") gamma = std::stod(next("--gamma"));
+        else if (arg == "--min-exp-cnt") min_exp_cnt = static_cast<uint32_t>(std::stoul(next("--min-exp-cnt")));
+        else if (arg == "--meta-tax-weight") meta_tax_weight = std::stod(next("--meta-tax-weight"));
         else if (arg == "--batches") num_batches = std::stoi(next("--batches"));
         else if (arg == "--topk-mult") topk_mult = std::stoi(next("--topk-mult"));
         else if (arg == "--skip-stage1") skip_stage1 = true;
@@ -650,6 +655,8 @@ main(int argc, char** argv) try {
               << " hyp_lines=" << ai.total_hyp_lines
               << " alpha=" << alpha << " alpha_warm=" << alpha_warm
               << " eta_l2=" << eta_l2 << " beta=" << beta << " gamma=" << gamma
+              << " min_exp_cnt=" << min_exp_cnt
+              << " meta_tax_weight=" << meta_tax_weight
               << " batches=" << num_batches << "\n";
 
     Stage1Stats st1;
@@ -677,6 +684,7 @@ main(int argc, char** argv) try {
                                               eta_l2,
                                               beta,
                                               gamma,
+                                              min_exp_cnt,
                                               nullptr,
                                               nullptr);
 
@@ -763,7 +771,8 @@ main(int argc, char** argv) try {
                       : static_cast<double>(slot_bytes_of(layout.max_degree, layout.code_size, align));
 
     std::ofstream csv(out_dir + "/" + pfx + "_budgets.csv", std::ios::trunc);
-    csv << "tag,budget_mib,alpha,beta,gamma,batches_run,num_selected,used_bytes,used_mib,"
+    csv << "tag,budget_mib,alpha,beta,gamma,min_exp_cnt,meta_tax_weight,batches_run,num_selected,"
+           "used_bytes,used_mib,global_net_gain,circuit_breaker,"
            "final_p_eff,final_bg_hit_rate,final_main_misses,final_graph_misses,final_rep_misses,"
            "jaccard_vs_freq,jaccard_vs_m2,jaccard_vs_m3_greedy,elapsed_sec\n";
 
@@ -775,8 +784,12 @@ main(int argc, char** argv) try {
              << "  \"code_size\": " << layout.code_size << ",\n"
              << "  \"cache_mib\": " << cache_mib << ",\n"
              << "  \"alpha\": " << alpha << ",\n"
+             << "  \"alpha_warm\": " << alpha_warm << ",\n"
+             << "  \"eta_l2\": " << eta_l2 << ",\n"
              << "  \"beta\": " << beta << ",\n"
              << "  \"gamma\": " << gamma << ",\n"
+             << "  \"min_exp_cnt\": " << min_exp_cnt << ",\n"
+             << "  \"meta_tax_weight\": " << meta_tax_weight << ",\n"
              << "  \"stage1_cold_frac\": " << st1.cold_frac << ",\n"
              << "  \"stage2_bg_hit_rate\": " << eval0.bg_hit_rate << ",\n"
              << "  \"stage2_p_eff\": " << eval0.p_eff << ",\n"
@@ -864,6 +877,7 @@ main(int argc, char** argv) try {
                                                         eta_l2,
                                                         beta,
                                                         gamma,
+                                                        min_exp_cnt,
                                                         &cur_eval,
                                                         &newly_added);
                 cur_eval = std::move(next_eval);
@@ -891,10 +905,38 @@ main(int argc, char** argv) try {
                                             eta_l2,
                                             beta,
                                             gamma,
+                                            min_exp_cnt,
                                             &cur_eval,
                                             &newly_added);
                 break;
             }
+        }
+
+        // Global metadata-tax empty-set circuit breaker:
+        // Compare total steady-state 4-region cache cost under S vs S=empty (no replica table, no META lookup).
+        const size_t mr = static_cast<size_t>(MemRegion::MAIN_CODE);
+        const size_t rr = static_cast<size_t>(MemRegion::REPLICA);
+        const size_t gr = static_cast<size_t>(MemRegion::GRAPH);
+        const size_t metar = static_cast<size_t>(MemRegion::META);
+
+        const double cost_empty =
+            static_cast<double>(eval0.sim.misses[mr] + eval0.sim.misses[gr]) +
+            eta_l2 * static_cast<double>(eval0.sim.hits[mr]);
+        const double cost_sel =
+            static_cast<double>(cur_eval.sim.misses[mr] + cur_eval.sim.misses[gr]) +
+            eta_l2 * static_cast<double>(cur_eval.sim.hits[mr]) +
+            alpha * static_cast<double>(cur_eval.sim.misses[rr]) +
+            alpha_warm * static_cast<double>(cur_eval.sim.hits[rr]) +
+            meta_tax_weight * (static_cast<double>(cur_eval.sim.misses[metar]) +
+                               eta_l2 * static_cast<double>(cur_eval.sim.hits[metar]));
+        const double global_net_gain = (num_selected > 0) ? (cost_empty - cost_sel) : 0.0;
+        bool circuit_breaker = false;
+        if (meta_tax_weight > 0.0 && num_selected > 0 && global_net_gain <= 0.0) {
+            circuit_breaker = true;
+            std::fill(sel_mask.begin(), sel_mask.end(), static_cast<uint8_t>(0));
+            num_selected = 0;
+            used_bytes = 0;
+            cur_eval = eval0;
         }
 
         const std::string mask_path = out_dir + "/" + pfx + "_" + std::to_string(mb) + "m.mask";
@@ -905,20 +947,21 @@ main(int argc, char** argv) try {
         const double j_f = have_freq ? jaccard_mask(sel_mask, greedy_mask_from_scores(layout, freq_d, align, budget_bytes)) : -1.0;
         const double j_m2 = have_m2 ? jaccard_mask(sel_mask, greedy_mask_from_scores(layout, m2_d, align, budget_bytes)) : -1.0;
         const double elapsed_b = std::chrono::duration<double>(std::chrono::steady_clock::now() - tb0).count();
-        const size_t mr = static_cast<size_t>(MemRegion::MAIN_CODE);
-        const size_t rr = static_cast<size_t>(MemRegion::REPLICA);
-        const size_t gr = static_cast<size_t>(MemRegion::GRAPH);
 
         std::cout << "[stage3] " << pfx << "_" << mb << "m | batches=" << batches_run
                   << " | sel=" << num_selected << " | used=" << (static_cast<double>(used_bytes) / 1048576.0)
-                  << "/" << mb << " MiB | p_eff=" << cur_eval.p_eff
+                  << "/" << mb << " MiB | net_gain=" << global_net_gain
+                  << " | cb=" << (circuit_breaker ? 1 : 0)
+                  << " | p_eff=" << cur_eval.p_eff
                   << " | bg_hit=" << (cur_eval.bg_hit_rate * 100.0) << "%"
                   << " | J(freq)=" << j_f << " | J(m2)=" << j_m2 << " | J(m3_g)=" << j_g
                   << " (" << elapsed_b << "s)\n";
 
         csv << pfx << "," << mb << "," << alpha << "," << beta << "," << gamma << ","
+            << min_exp_cnt << "," << meta_tax_weight << ","
             << batches_run << "," << num_selected << "," << used_bytes << ","
             << (static_cast<double>(used_bytes) / 1048576.0) << ","
+            << global_net_gain << "," << (circuit_breaker ? 1 : 0) << ","
             << cur_eval.p_eff << "," << cur_eval.bg_hit_rate << ","
             << cur_eval.sim.misses[mr] << "," << cur_eval.sim.misses[gr] << ","
             << cur_eval.sim.misses[rr] << ","
@@ -928,6 +971,8 @@ main(int argc, char** argv) try {
                  << ", \"batches_run\": " << batches_run
                  << ", \"num_selected\": " << num_selected
                  << ", \"used_bytes\": " << used_bytes
+                 << ", \"global_net_gain\": " << global_net_gain
+                 << ", \"circuit_breaker\": " << (circuit_breaker ? "true" : "false")
                  << ", \"p_eff\": " << cur_eval.p_eff
                  << ", \"bg_hit_rate\": " << cur_eval.bg_hit_rate
                  << ", \"jaccard_vs_freq\": " << j_f

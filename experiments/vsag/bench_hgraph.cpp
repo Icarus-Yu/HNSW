@@ -653,9 +653,41 @@ main(int argc, char** argv) try {
         return 0;
     }
 
-    if (cfg.replica_mode != "none" || cfg.prefetch_depth_code > 0) {
+    std::string effective_replica_mode = cfg.replica_mode;
+    if (effective_replica_mode == "mask_file" && !cfg.replica_mask_file.empty()) {
+        std::ifstream mfin(cfg.replica_mask_file, std::ios::binary);
+        if (!mfin) {
+            throw std::runtime_error("Cannot open replica_mask_file: " + cfg.replica_mask_file);
+        }
+        bool any_selected = false;
+        char buf[65536];
+        while (mfin.read(buf, sizeof(buf)) || mfin.gcount() > 0) {
+            const std::streamsize got = mfin.gcount();
+            for (std::streamsize i = 0; i < got; ++i) {
+                if (buf[i] != 0) {
+                    any_selected = true;
+                    break;
+                }
+            }
+            if (any_selected) {
+                break;
+            }
+        }
+        if (!any_selected) {
+            std::cerr << "[replica] Empty mask_file (circuit breaker); disabling replica_table "
+                         "(mode=none) to avoid node_offsets metadata tax.\n";
+            if (!cfg.replica_export_mask.empty()) {
+                std::filesystem::copy_file(cfg.replica_mask_file,
+                                           cfg.replica_export_mask,
+                                           std::filesystem::copy_options::overwrite_existing);
+            }
+            effective_replica_mode = "none";
+        }
+    }
+
+    if (effective_replica_mode != "none" || cfg.prefetch_depth_code > 0) {
         std::ostringstream rcfg;
-        rcfg << "{\"mode\": \"" << cfg.replica_mode << "\", \"delta\": " << cfg.replica_delta
+        rcfg << "{\"mode\": \"" << effective_replica_mode << "\", \"delta\": " << cfg.replica_delta
              << ", \"align_bytes\": " << cfg.replica_align
              << ", \"budget_bytes\": " << cfg.replica_budget_bytes
              << ", \"threshold_bytes\": " << cfg.replica_threshold_bytes
