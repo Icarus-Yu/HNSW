@@ -1,0 +1,4 @@
+[m3] nodes=1000000 code_size=128 active_nodes=91911 hyp_lines=4515450 alpha=0.2000 alpha_warm=0.0400 eta_l2=0.2200 beta=1.0000 gamma=0.0500 min_exp_cnt=2 meta_tax_weight=1.0000 batches=10
+[stage2] S=empty: bg_hit=24.7035% p_eff=0.2818 sum_risk_main=4100629 sum_hyp_rep_cold=3612210 positive_nodes=8385/91911 (max_pos_MiB=26.0529) in 2.0727s
+[stage3] m3_net_guarded_16m | batches=10 | sel=4828 | used=15.9999/16 MiB | net_gain=276990.9800 | cb=0 | p_eff=0.2660 | bg_hit=22.0289% | J(freq)=0.6715 | J(m2)=0.6641 | J(m3_g)=0.9341 (18.8949s)
+[stage3] m3_net_guarded_64m | batches=5 | sel=8384 | used=26.0498/64 MiB | net_gain=409110.1800 | cb=0 | p_eff=0.2540 | bg_hit=19.4810% | J(freq)=0.3839 | J(m2)=0.3772 | J(m3_g)=0.9999 (8.4474s)

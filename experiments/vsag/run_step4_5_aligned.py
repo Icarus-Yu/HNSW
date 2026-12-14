@@ -31,79 +31,127 @@ HD_DIR = ROOT / "experiments/data/hd960"
 OUT_ROOT = VSAG_DIR / "results/local_7735h/step4_5_aligned"
 
 
+MIB = 1024 * 1024
+
+
+def _freq(sdir: Path, fname: str, mb: int) -> list[str]:
+    return ["--replica-mode", "freq_file", "--replica-freq-file", str(sdir / fname),
+            "--replica-budget-bytes", str(mb * MIB)]
+
+
+def _m2(sdir: Path, mb: int) -> list[str]:
+    return ["--replica-mode", "score_file", "--replica-score-file", str(sdir / "m2_T4096.bin"),
+            "--replica-budget-bytes", str(mb * MIB)]
+
+
+def _m3(sdir: Path, tag: str, mb: int) -> list[str]:
+    return ["--replica-mode", "mask_file", "--replica-mask-file", str(sdir / f"m3_{tag}_{mb}m.mask"),
+            "--replica-budget-bytes", str(mb * MIB)]
+
+
+def _standard_cases(orig_idx: Path, mst_idx: Path, sdir: Path, tag: str, budgets: list[int],
+                    extra_tail: list[tuple] | None = None) -> list[tuple]:
+    """Same-batch case list: orig / mst_dfs none / per-budget {score_freq, M2, R2, guarded M3}."""
+    cases: list[tuple] = [
+        ("orig_none", "orig", orig_idx, ["--replica-mode", "none"], None),
+        ("mst_dfs_none_0m", "mst_dfs", mst_idx, ["--replica-mode", "none"], None),
+    ]
+    for mb in budgets:
+        cases += [
+            (f"score_freq_{mb}m", "mst_dfs", mst_idx, _freq(sdir, "sample_freq.bin", mb), None),
+            (f"m2_T4096_{mb}m", "mst_dfs", mst_idx, _m2(sdir, mb), None),
+            (f"r2_freq_mincnt2_{mb}m", "mst_dfs", mst_idx, _freq(sdir, "sample_freq_mincnt2.bin", mb), None),
+            (f"m3_{tag}_{mb}m", "mst_dfs", mst_idx, _m3(sdir, tag, mb), mb),
+        ]
+    return cases + (extra_tail or [])
+
+
+# Main-code footprint vs the 16 MiB L3, used by simple rule R1 (derived, not measured):
+#   R1: main_code <= L3 -> none ; otherwise -> score_freq at the same budget.
+MAIN_CODE_MIB = {"sift100k": 12.8, "sift1m": 128.0, "sift1m_zipf": 128.0,
+                 "hd960_uniform": 96.0, "hd960_zipf": 96.0}
+L3_MIB = 16.0
+
+
 def build_workload_spec(name: str, tag: str) -> dict:
+    sift_orig = SIFT_DIR / "sift1m_sq8_m32_efc200.vsag"
+    sift_mst = SIFT_DIR / "sift1m_sq8_m32_efc200_mst_dfs.vsag"
+    hd_orig = HD_DIR / "hd960_100k_sq8_m32_efc200_orig.vsag"
+    hd_mst = HD_DIR / "hd960_100k_sq8_m32_efc200_mst_dfs.vsag"
+    full_prs = ("full_prs_d1.0", "mst_dfs", hd_mst, ["--replica-mode", "prefix", "--replica-delta", "1.0"], None)
+
     if name == "sift1m_zipf":
         sdir = SIFT_DIR / "scores_sift1m_zipf_mst_dfs_ef100"
-        b16, b32 = 16 * 1024 * 1024, 32 * 1024 * 1024
-        orig_idx = SIFT_DIR / "sift1m_sq8_m32_efc200.vsag"
-        mst_idx = SIFT_DIR / "sift1m_sq8_m32_efc200_mst_dfs.vsag"
+        budgets = [16, 32]
         return {
-            "dataset": "sift1m_zipf",
-            "base": SIFT_DIR / "sift_base.fvecs",
-            "query": SIFT_DIR / "sift_zipf_test_4000.fvecs",
-            "gt": SIFT_DIR / "sift_zipf_gt_test_4000.ivecs",
-            "nq": 4000,
-            "trace_sample_prefix": SIFT_DIR / "sample1k_sift1m_zipf_mst_dfs_ef100",
-            "score_dir": sdir,
-            "m3_budgets_mib": [16, 32],
-            "cases": [
-                ("orig_none", "orig", orig_idx, ["--replica-mode", "none"], None),
-                ("mst_dfs_none_0m", "mst_dfs", mst_idx, ["--replica-mode", "none"], None),
-                ("prefix_32m", "mst_dfs", mst_idx, ["--replica-mode", "prefix", "--replica-budget-bytes", str(b32)], None),
-                ("score_freq_16m", "mst_dfs", mst_idx, ["--replica-mode", "freq_file", "--replica-freq-file", str(sdir / "sample_freq.bin"), "--replica-budget-bytes", str(b16)], None),
-                ("score_freq_32m", "mst_dfs", mst_idx, ["--replica-mode", "freq_file", "--replica-freq-file", str(sdir / "sample_freq.bin"), "--replica-budget-bytes", str(b32)], None),
-                (f"m3_{tag}_16m", "mst_dfs", mst_idx, ["--replica-mode", "mask_file", "--replica-mask-file", str(sdir / f"m3_{tag}_16m.mask"), "--replica-budget-bytes", str(b16)], 16),
-                (f"m3_{tag}_32m", "mst_dfs", mst_idx, ["--replica-mode", "mask_file", "--replica-mask-file", str(sdir / f"m3_{tag}_32m.mask"), "--replica-budget-bytes", str(b32)], 32),
-            ],
+            "dataset": "sift1m_zipf", "base": SIFT_DIR / "sift_base.fvecs",
+            "query": SIFT_DIR / "sift_zipf_test_4000.fvecs", "gt": SIFT_DIR / "sift_zipf_gt_test_4000.ivecs",
+            "nq": 4000, "trace_sample_prefix": SIFT_DIR / "sample1k_sift1m_zipf_mst_dfs_ef100",
+            "score_dir": sdir, "m3_budgets_mib": budgets,
+            "cases": _standard_cases(sift_orig, sift_mst, sdir, tag, budgets),
+        }
+    if name == "sift1m":
+        sdir = SIFT_DIR / "scores_sift1m_mst_dfs_ef100"
+        budgets = [16, 64]
+        return {
+            "dataset": "sift1m", "base": SIFT_DIR / "sift_base.fvecs",
+            "query": SIFT_DIR / "sift_query_test_9000.fvecs", "gt": SIFT_DIR / "sift_gt_test_9000.ivecs",
+            "nq": 9000, "trace_sample_prefix": SIFT_DIR / "sample1k_sift1m_mst_dfs_ef100",
+            "score_dir": sdir, "m3_budgets_mib": budgets,
+            "cases": _standard_cases(sift_orig, sift_mst, sdir, tag, budgets),
         }
     if name == "hd960_zipf":
         sdir = HD_DIR / "scores_hd960_zipf_mst_dfs_ef100"
-        b64, b128 = 64 * 1024 * 1024, 128 * 1024 * 1024
-        orig_idx = HD_DIR / "hd960_100k_sq8_m32_efc200_orig.vsag"
-        mst_idx = HD_DIR / "hd960_100k_sq8_m32_efc200_mst_dfs.vsag"
+        budgets = [64, 128]
         return {
-            "dataset": "hd960_zipf",
-            "base": HD_DIR / "hd960_100k_base.fvecs",
-            "query": HD_DIR / "hd960_zipf_test_3000.fvecs",
-            "gt": HD_DIR / "hd960_zipf_gt_test_3000.ivecs",
-            "nq": 3000,
-            "trace_sample_prefix": HD_DIR / "sample1k_hd960_zipf_mst_dfs_ef100",
-            "score_dir": sdir,
-            "m3_budgets_mib": [64, 128],
-            "cases": [
-                ("orig_none", "orig", orig_idx, ["--replica-mode", "none"], None),
-                ("mst_dfs_none_0m", "mst_dfs", mst_idx, ["--replica-mode", "none"], None),
-                ("prefix_64m", "mst_dfs", mst_idx, ["--replica-mode", "prefix", "--replica-budget-bytes", str(b64)], None),
-                ("score_freq_64m", "mst_dfs", mst_idx, ["--replica-mode", "freq_file", "--replica-freq-file", str(sdir / "sample_freq.bin"), "--replica-budget-bytes", str(b64)], None),
-                (f"m3_{tag}_64m", "mst_dfs", mst_idx, ["--replica-mode", "mask_file", "--replica-mask-file", str(sdir / f"m3_{tag}_64m.mask"), "--replica-budget-bytes", str(b64)], 64),
-                (f"m3_{tag}_128m", "mst_dfs", mst_idx, ["--replica-mode", "mask_file", "--replica-mask-file", str(sdir / f"m3_{tag}_128m.mask"), "--replica-budget-bytes", str(b128)], 128),
-                ("full_prs_d1.0", "mst_dfs", mst_idx, ["--replica-mode", "prefix", "--replica-delta", "1.0"], None),
-            ],
+            "dataset": "hd960_zipf", "base": HD_DIR / "hd960_100k_base.fvecs",
+            "query": HD_DIR / "hd960_zipf_test_3000.fvecs", "gt": HD_DIR / "hd960_zipf_gt_test_3000.ivecs",
+            "nq": 3000, "trace_sample_prefix": HD_DIR / "sample1k_hd960_zipf_mst_dfs_ef100",
+            "score_dir": sdir, "m3_budgets_mib": budgets,
+            "cases": _standard_cases(hd_orig, hd_mst, sdir, tag, budgets, [full_prs]),
+        }
+    if name == "hd960_uniform":
+        sdir = HD_DIR / "scores_hd960_uniform_mst_dfs_ef100"
+        budgets = [64, 128]
+        return {
+            "dataset": "hd960_uniform", "base": HD_DIR / "hd960_100k_base.fvecs",
+            "query": HD_DIR / "hd960_uniform_test_3000.fvecs", "gt": HD_DIR / "hd960_uniform_gt_test_3000.ivecs",
+            "nq": 3000, "trace_sample_prefix": HD_DIR / "sample1k_hd960_uniform_mst_dfs_ef100",
+            "score_dir": sdir, "m3_budgets_mib": budgets,
+            "cases": _standard_cases(hd_orig, hd_mst, sdir, tag, budgets, [full_prs]),
         }
     if name == "sift100k":
         sdir = SIFT_DIR / "scores_sift100k_mst_dfs_ef100"
-        b8, b16 = 8 * 1024 * 1024, 16 * 1024 * 1024
-        orig_idx = SIFT_DIR / "sift100k_sq8_m32_efc200.vsag"
-        mst_idx = SIFT_DIR / "sift100k_sq8_m32_efc200_mst_dfs.vsag"
+        budgets = [8, 16]
         return {
-            "dataset": "sift100k",
-            "base": SIFT_DIR / "sift_100k_base.fvecs",
-            "query": SIFT_DIR / "sift_query_test_9000.fvecs",
-            "gt": SIFT_DIR / "sift_100k_gt_test_9000.ivecs",
-            "nq": 9000,
-            "trace_sample_prefix": SIFT_DIR / "sample1k_sift100k_mst_dfs_ef100",
-            "score_dir": sdir,
-            "m3_budgets_mib": [8, 16],
-            "cases": [
-                ("orig_none", "orig", orig_idx, ["--replica-mode", "none"], None),
-                ("mst_dfs_none_0m", "mst_dfs", mst_idx, ["--replica-mode", "none"], None),
-                ("score_freq_8m", "mst_dfs", mst_idx, ["--replica-mode", "freq_file", "--replica-freq-file", str(sdir / "sample_freq.bin"), "--replica-budget-bytes", str(b8)], None),
-                ("score_freq_16m", "mst_dfs", mst_idx, ["--replica-mode", "freq_file", "--replica-freq-file", str(sdir / "sample_freq.bin"), "--replica-budget-bytes", str(b16)], None),
-                (f"m3_{tag}_8m", "mst_dfs", mst_idx, ["--replica-mode", "mask_file", "--replica-mask-file", str(sdir / f"m3_{tag}_8m.mask"), "--replica-budget-bytes", str(b8)], 8),
-                (f"m3_{tag}_16m", "mst_dfs", mst_idx, ["--replica-mode", "mask_file", "--replica-mask-file", str(sdir / f"m3_{tag}_16m.mask"), "--replica-budget-bytes", str(b16)], 16),
-            ],
+            "dataset": "sift100k", "base": SIFT_DIR / "sift_100k_base.fvecs",
+            "query": SIFT_DIR / "sift_query_test_9000.fvecs", "gt": SIFT_DIR / "sift_100k_gt_test_9000.ivecs",
+            "nq": 9000, "trace_sample_prefix": SIFT_DIR / "sample1k_sift100k_mst_dfs_ef100",
+            "score_dir": sdir, "m3_budgets_mib": budgets,
+            "cases": _standard_cases(SIFT_DIR / "sift100k_sq8_m32_efc200.vsag",
+                                     SIFT_DIR / "sift100k_sq8_m32_efc200_mst_dfs.vsag", sdir, tag, budgets),
         }
     raise ValueError(f"Unsupported workload: {name}")
+
+
+def ensure_hd960_orig_index(env: dict[str, str]) -> None:
+    """The original (un-reordered) HD960 index was cleaned up after Step 4.3; rebuild it if missing.
+
+    NOTE: this is an independent 8-thread rebuild, NOT the exact graph mst_dfs was derived from,
+    so for HD960 `vs_orig` is an independent-build reference (recall/dist_cmp are logged to check).
+    """
+    idx = HD_DIR / "hd960_100k_sq8_m32_efc200_orig.vsag"
+    if idx.is_file():
+        return
+    out_dir = OUT_ROOT / "hd960_orig_rebuild"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    cmd = [str(BUILD_VSAG / "bench_hgraph"), "--mode", "fvecs", "--dataset-name", "hd960_100k",
+           "--quantization", "sq8", "--n", "0", "--max-degree", "32", "--ef-construction", "200",
+           "--build-threads", "8", "--build-only",
+           "--base", str(HD_DIR / "hd960_100k_base.fvecs"),
+           "--save-index", str(idx), "--summary-json", str(out_dir / "build_orig.json")]
+    print("[hd960] Rebuilding original HD960 index:", " ".join(cmd), flush=True)
+    subprocess.run(cmd, env=dict(env, OMP_NUM_THREADS="8"), check=True)
 
 
 def run_guarded_m3(
@@ -226,6 +274,14 @@ def run_workload(
         r["vs_mst_dfs_pct"] = f"{(q / mst_qps - 1.0) * 100.0:+.2f}%" if mst_qps > 0 else "0.00%"
         r["diff_qps_a"] = f"{q:.2f}"
 
+    # Simple rule R1 (derived): main_code <= L3 -> none, else score_freq at the same budget.
+    for mb in spec["m3_budgets_mib"]:
+        src = "mst_dfs_none_0m" if MAIN_CODE_MIB[name] <= L3_MIB else f"score_freq_{mb}m"
+        ref = next(r for r in rows_out if r["case"] == src)
+        derived = dict(ref)
+        derived["case"] = f"r1_rule_{mb}m(={src})"
+        rows_out.append(derived)
+
     csv_out = out_dir / f"diff_perf_aligned_ef{args.ef}.csv"
     with csv_out.open("w", encoding="utf-8", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=list(rows_out[0].keys()))
@@ -248,8 +304,8 @@ def run_workload(
 
 def main() -> None:
     p = argparse.ArgumentParser(description="Step 4.5 aligned same-batch diff_perf & guarded M3 evaluation")
-    p.add_argument("--datasets", default="sift1m_zipf,hd960_zipf,sift100k",
-                   help="Comma-separated subset of: sift1m_zipf, hd960_zipf, sift100k")
+    p.add_argument("--datasets", default="sift1m_zipf,hd960_zipf,sift100k,sift1m,hd960_uniform",
+                   help="Comma-separated subset of: sift1m_zipf, hd960_zipf, sift100k, sift1m, hd960_uniform")
     p.add_argument("--tag", default="net_guarded")
     p.add_argument("--min-exp-cnt", type=int, default=2)
     p.add_argument("--meta-tax-weight", type=float, default=1.0)
@@ -262,6 +318,7 @@ def main() -> None:
 
     check_perf_allowed()
     env = make_env()
+    ensure_hd960_orig_index(env)
     for ds in [x.strip() for x in args.datasets.split(",") if x.strip()]:
         run_workload(ds, args, env)
 
