@@ -1,0 +1,22 @@
+{
+  "dataset": "sift1m_zipf",
+  "variant": "m3_16m",
+  "quantization": "sq8",
+  "n": 1000000,
+  "nq": 4000,
+  "dim": 128,
+  "topk": 10,
+  "max_degree": 32,
+  "ef_construction": 200,
+  "build_threads": 1,
+  "build_seconds": 0.912460276,
+  "index_mem_bytes": 295133362,
+  "reorder_mode": "none",
+  "reorder_stats": {},
+  "replica_mode": "mask_file",
+  "replica_delta": 0,
+  "replica_align": 64,
+  "replica_budget_bytes": 16777216,
+  "replica_stats": {"replica_align_bytes":64,"replica_build_seconds":0.007347333,"replica_bytes":2898688,"replica_code_size":128,"replica_num_selected":887,"total_nodes":1000000},
+  "bucket_timing": []
+}

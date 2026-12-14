@@ -179,18 +179,64 @@ public:
         tick_ = 0;
     }
 
+    // Keep warmed cache tags/ticks intact while resetting statistics for steady-state measurement.
+    void
+    reset_stats_keep_warm() {
+        stats_ = SimStats{};
+    }
+
+    inline uint64_t
+    current_tick() const {
+        return tick_;
+    }
+
+    inline uint64_t
+    compute_set_idx(uint64_t line_addr) const {
+        if (pipt_page_hash_) {
+            const uint64_t page_hash = mix64(line_addr >> 12);
+            const uint64_t in_page_line = (line_addr >> 6) & 0x3FULL;
+            return ((page_hash << 6) | in_page_line) & set_mask_;
+        }
+        return (line_addr >> 6) & set_mask_;
+    }
+
+    // Exact W-way LRU counterfactual residency threshold for the set mapped to [line_addr]:
+    // returns 0 if any way is invalid, otherwise min(last_tick) across all ways in the set.
+    inline uint64_t
+    set_min_tick_for_addr(uint64_t line_addr) const {
+        const uint64_t set_idx = compute_set_idx(line_addr);
+        const WayEntry* set_ptr = &entries_[set_idx * ways_];
+        uint64_t min_tick = std::numeric_limits<uint64_t>::max();
+        for (uint32_t w = 0; w < ways_; ++w) {
+            if (!set_ptr[w].valid) {
+                return 0;
+            }
+            if (set_ptr[w].last_tick < min_tick) {
+                min_tick = set_ptr[w].last_tick;
+            }
+        }
+        return min_tick;
+    }
+
+    // Read-only lookup: returns true if [line_addr]'s 64B line is currently valid in its set.
+    inline bool
+    peek_line_hit(uint64_t line_addr) const {
+        const uint64_t tag = line_addr >> 6;
+        const uint64_t set_idx = compute_set_idx(line_addr);
+        const WayEntry* set_ptr = &entries_[set_idx * ways_];
+        for (uint32_t w = 0; w < ways_; ++w) {
+            if (set_ptr[w].valid && set_ptr[w].tag == tag) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     // Touch a single 64B cache line containing [addr]. Returns true on hit, false on miss.
     inline bool
     touch_line(uint64_t line_addr, MemRegion region) {
         const uint64_t tag = line_addr >> 6;
-        uint64_t set_idx = 0;
-        if (pipt_page_hash_) {
-            const uint64_t page_hash = mix64(line_addr >> 12);
-            const uint64_t in_page_line = (line_addr >> 6) & 0x3FULL;
-            set_idx = ((page_hash << 6) | in_page_line) & set_mask_;
-        } else {
-            set_idx = tag & set_mask_;
-        }
+        const uint64_t set_idx = compute_set_idx(line_addr);
 
         const size_t ridx = static_cast<size_t>(region);
         stats_.total_accesses++;

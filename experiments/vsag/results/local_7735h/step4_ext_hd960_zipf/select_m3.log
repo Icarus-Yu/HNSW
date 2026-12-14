@@ -1,0 +1,7 @@
+[m3] nodes=100000 code_size=960 active_nodes=16867 hyp_lines=5743665 alpha=0.2000 beta=1.0000 gamma=0.0500 batches=10
+[stage1] global reuse-distance (C_L3=262144 lines): total_main_lines=14362448 cold=2342737 (16.3115%) warm=12019711 (83.6885%) in 3.4958s
+[stage2] S=empty: bg_hit=81.9058% p_eff=1.3871 sum_risk_main=2535372 sum_hyp_rep_cold=7936041 positive_nodes=0/16867 (max_pos_MiB=0.0000) in 1.8716s
+[stage3] m3_16m | batches=0 | sel=0 | used=0.0000/16 MiB | p_eff=1.3871 | bg_hit=81.9058% | J(freq)=0.0000 | J(m2)=0.0000 | J(m3_g)=1.0000 (0.0030s)
+[stage3] m3_32m | batches=0 | sel=0 | used=0.0000/32 MiB | p_eff=1.3871 | bg_hit=81.9058% | J(freq)=0.0000 | J(m2)=0.0000 | J(m3_g)=1.0000 (0.0031s)
+[stage3] m3_64m | batches=0 | sel=0 | used=0.0000/64 MiB | p_eff=1.3871 | bg_hit=81.9058% | J(freq)=0.0000 | J(m2)=0.0000 | J(m3_g)=1.0000 (0.0030s)
+[stage3] m3_128m | batches=0 | sel=0 | used=0.0000/128 MiB | p_eff=1.3871 | bg_hit=81.9058% | J(freq)=0.0000 | J(m2)=0.0000 | J(m3_g)=1.0000 (0.0031s)

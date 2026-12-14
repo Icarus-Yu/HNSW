@@ -1,0 +1,14 @@
+{
+  "dataset": "hd960_100k",
+  "variant": "hgraph_sq8_baseline",
+  "quantization": "sq8",
+  "n": 100000,
+  "dim": 960,
+  "max_degree": 32,
+  "ef_construction": 200,
+  "build_threads": 1,
+  "build_seconds": 0.124925878,
+  "index_mem_bytes": 145568777,
+  "reorder_mode": "mst_dfs",
+  "reorder_stats": {"after":{"consecutive_pairs":1794600,"frac_jump_gt_4096":0.9738309372562131,"frac_jump_gt_512":0.9949030424607155,"frac_jump_gt_64":0.9949030424607155,"mean_byte_gap":2348963.7114008693,"mean_id_gap":2447.8371993759056,"total_edges":1894600},"before":{"consecutive_pairs":1794600,"frac_jump_gt_4096":0.9994750919424942,"frac_jump_gt_512":0.9998974701883429,"frac_jump_gt_64":0.9998974701883429,"mean_byte_gap":16353721.088064192,"mean_id_gap":17036.1261334002,"total_edges":1894600},"mst_seconds":0.548846899,"num_components":1,"num_mst_edges":99999,"num_nodes":100000,"num_unique_edges":1076679,"remap_seconds":0.098766303,"reorder_mode":"mst_dfs","total_seconds":0.655800468}
+}

@@ -1,0 +1,22 @@
+{
+  "dataset": "hd960_zipf",
+  "variant": "prefix_128m",
+  "quantization": "sq8",
+  "n": 100000,
+  "nq": 3000,
+  "dim": 960,
+  "topk": 10,
+  "max_degree": 32,
+  "ef_construction": 200,
+  "build_threads": 1,
+  "build_seconds": 0.12524696,
+  "index_mem_bytes": 145568777,
+  "reorder_mode": "none",
+  "reorder_stats": {},
+  "replica_mode": "prefix",
+  "replica_delta": 0,
+  "replica_align": 64,
+  "replica_budget_bytes": 134217728,
+  "replica_stats": {"replica_align_bytes":64,"replica_build_seconds":0.067241431,"replica_bytes":134198400,"replica_code_size":960,"replica_num_selected":7406,"total_nodes":100000},
+  "bucket_timing": [{"ef_search": 100, "hits": 4418, "fallbacks": 307222, "hit_ns": 7971927, "fallback_ns": 445969246, "hit_dist_cmp": 41160, "fallback_dist_cmp": 2658335, "hit_ns_per_exp": 1804.42, "fallback_ns_per_exp": 1451.62, "hit_ns_per_cmp": 193.681, "fallback_ns_per_cmp": 167.763}]
+}

@@ -1,0 +1,5 @@
+dataset,case,diff_qps_a,cyc_per_q,ipc,l2_dtlb_misses_per_q,l2_dc_misses_per_q,dram_dmnd_fills_per_q,dram_any_fills_per_q
+sift1m_zipf,none_0m,5719.76,791418.6,1.381,1267.97,9221.6,422.56,4100.18
+sift1m_zipf,m3_net_16m,6484.52,695215.9,1.518,747.58,5772.6,356.44,3235.28
+sift1m_zipf,m3_net_32m,6851.58,661389.1,1.588,656.41,4887.7,361.52,3061.12
+sift1m_zipf,partial_m3_16m,6013.62,750904.4,1.548,970.34,6607.9,376.47,3039.97

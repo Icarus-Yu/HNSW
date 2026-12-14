@@ -1,0 +1,7 @@
+[score] nodes=100000 expansions=103849 filtered_cmps=897653 intra_exp_pairs=797860
+[score] trace jumps: >0B=99.0557% | >512B=99.0557% | >4096B=96.1923%
+[score] nonzero nodes: freq=16075 | m2_T0=14918 | m2_T512=14918 | m2_T4096=14903
+[budget=16MiB] stab_500v1000(freq)=0.8030 | stab_500v1000(m2_4096)=0.7928 | overlap(freq,m2_T0)=0.9493 | overlap(freq,m2_T512)=0.9493 | overlap(freq,m2_T4096)=0.9495
+[budget=32MiB] stab_500v1000(freq)=0.7556 | stab_500v1000(m2_4096)=0.7518 | overlap(freq,m2_T0)=0.9543 | overlap(freq,m2_T512)=0.9543 | overlap(freq,m2_T4096)=0.9404
+[budget=64MiB] stab_500v1000(freq)=0.7272 | stab_500v1000(m2_4096)=0.7203 | overlap(freq,m2_T0)=0.9531 | overlap(freq,m2_T512)=0.9531 | overlap(freq,m2_T4096)=0.9551
+[budget=128MiB] stab_500v1000(freq)=0.6885 | stab_500v1000(m2_4096)=0.6827 | overlap(freq,m2_T0)=0.9522 | overlap(freq,m2_T512)=0.9522 | overlap(freq,m2_T4096)=0.9495
