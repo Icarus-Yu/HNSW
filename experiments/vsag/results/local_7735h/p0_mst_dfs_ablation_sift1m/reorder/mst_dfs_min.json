@@ -1,0 +1,14 @@
+{
+  "dataset": "sift1m",
+  "variant": "hgraph_sq8_baseline",
+  "quantization": "sq8",
+  "n": 1000000,
+  "dim": 128,
+  "max_degree": 32,
+  "ef_construction": 200,
+  "build_threads": 1,
+  "build_seconds": 0.737745214,
+  "index_mem_bytes": 295133362,
+  "reorder_mode": "mst_dfs_min",
+  "reorder_stats": {"after":{"consecutive_pairs":21462432,"frac_jump_gt_4096":0.9423060723034556,"frac_jump_gt_512":0.9611286363073859,"frac_jump_gt_64":0.9880646331226582,"mean_byte_gap":11820588.234775258,"mean_id_gap":92349.3455841817,"total_edges":22462432},"before":{"consecutive_pairs":21462432,"frac_jump_gt_4096":0.9966159007516017,"frac_jump_gt_512":0.9993405686736713,"frac_jump_gt_64":0.9998741055999618,"mean_byte_gap":24474810.620637216,"mean_id_gap":191210.45797372825,"total_edges":22462432},"child_sort_seconds":0.05222901700075308,"mst_seconds":5.542628873,"num_components":1,"num_mst_edges":999999,"num_nodes":1000000,"num_unique_edges":13270683,"remap_seconds":0.858864544,"reorder_mode":"mst_dfs_min","total_seconds":6.501472498}
+}

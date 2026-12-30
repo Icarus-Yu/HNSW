@@ -479,7 +479,7 @@ def plot_fig5_2():
 
     style_ax(ax1, "y")
     metrics = ["纯查询吞吐\nQPS", "L2 DTLB 缺失\nl2_dtlb/q", "总 DRAM 填充\ndram_any/q"]
-    sift_m3 = [+19.79, -48.2, -18.5]
+    sift_m3 = [+19.79, -48.2, -25.3]
     hd_freq = [-9.00, +104.4, +111.6]
     hd_m3 = [-0.37, +10.0, +16.2]
 

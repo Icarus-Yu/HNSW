@@ -12,11 +12,11 @@
 
 $$\text{cost}(A) = \text{slot\_bytes}(A) = \left\lceil \frac{d(A) \cdot C}{64} \right\rceil \times 64 \tag{4.1}$$
 
-其中 $C$ 为单条编码字节数（128D 为 128 B，单副本均值约 3.5 KiB 即约 1 页；960D 为 960 B，单副本均值约 30 KiB 即跨 7.5 页）。给定额外内存预算上限 $B$，预算约束邻居副本选择问题即离线求解子集 $S \subseteq V$，在满足
+其中 $C$ 为单条编码字节数（128D 为 128 B，单副本均值约 3.5 KiB 即约 1 页；960D 为 960 B，单副本均值约 30 KiB 即跨 7.5 页）。给定额外副本区内存预算上限 $B$，预算约束邻居副本选择问题即离线求解子集 $S \subseteq V$，在满足
 
 $$\sum_{A \in S} \text{slot\_bytes}(A) \le B \tag{4.2}$$
 
-的前提下最小化在线检索的多级硬件访存与缓存代价，且在任意工况下避免缓存污染引发的性能退化。
+的前提下最小化在线检索的多级硬件访存与缓存代价，且在任意工况下避免缓存污染引发的性能退化。（注：下文明确区分“副本区预算 $B$”与“含偏移索引表 `node_offsets[N]` 的总额外内存”，启用副本时 100 万节点偏移表额外占 $8{,}000{,}000\text{ B} \approx 7.63\text{ MiB}$，10 万节点占 $800{,}000\text{ B} \approx 0.76\text{ MiB}$；触发回退 `cb = 1` 时跳过二者分配。）
 
 ### 4.1.2 离线选择与在线零损分流架构及工程模块汇总
 
@@ -32,7 +32,7 @@ $$\sum_{A \in S} \text{slot\_bytes}(A) \le B \tag{4.2}$$
 | :--- | :--- | :--- | :--- |
 | VSAG 内核：主存储图重排 | `graph_reorder.h`<br />`flatten_datacell.h`<br />`hgraph.cpp` | `HGraph::ReorderGraph`<br />`FlattenDataCell::ReorderByPerm`<br />`mst` / `mst_dfs` / `rcm` | 离线重排：距离加权 MST、最大子树优先 DFS 编号及六处内部状态原子重映射与序列化兼容 |
 | VSAG 内核：在线副本分流 | `neighbor_replica.h`<br />`basic_searcher.cpp` | `NeighborReplicaTable`（64 B / 512 B）<br />`QueryByReplica` / `edge_masks`<br />`--prefetch-depth-code` | 在线检索：稠密偏移查表分流、连续 `Batch4` SIMD 距离计算、边级部分复制与预取深度控制 |
-| 离线缓存模拟与选点引擎 | `lru_cache_sim.hpp`<br />`score_replicas.cpp`<br />`select_m3.cpp`<br />`select_partial.cpp` | 16-way PIPT 组相联 LRU 模拟器<br />`evaluate_under_S` 四区两遍回放<br />$O(1)$ 只读驻留判定与 `m3_net_guarded` | 离线决策：导出虚拟地址布局与展开轨迹，执行 M1/M2 打分及 M3-NG 四阶段风险—收益选点 |
+| 离线缓存模拟与选点引擎 | `lru_cache_sim.hpp`<br />`score_replicas.cpp`<br />`select_m3.cpp`<br />`select_partial.cpp` | 16-way 组相联 LRU 近似模拟器<br />`evaluate_under_S` 四区两遍回放<br />$O(1)$ 只读驻留判定与 `m3_net_guarded` | 离线决策：导出虚拟地址布局与展开轨迹，执行 M1/M2 打分及 M3-NG 四阶段风险—收益选点 |
 | 微架构评测与校验工具链 | `bench_hgraph.cpp`<br />`run_diff_perf.py`<br />`run_step4_5_aligned.py` | `--trace-out` / `--bucket-timing`<br />无复用分组“5 轮 - 1 轮”差分 PMU<br />字节级检索等价性自动校验 | 真机实证：剥离冷启动与计时插桩开销，采集 `diff_qps_a`、`cyc/q`、DTLB、L2/L3 与 DRAM 事件 |
 
 ---
@@ -56,7 +56,7 @@ $$\sum_{A \in S} \text{slot\_bytes}(A) \le B \tag{4.2}$$
 
 ### 4.3.1 四区联合模拟与两遍稳态 LRU 回放引擎
 
-给定当前已选集合 $S \subseteq V$，结合组相联缓存架构原理[35]与面向图计算的缓存竞争建模思路[23]，核心引擎 `evaluate_under_S` 在与目标 CPU 物理参数精确对齐的组相联 PIPT LRU 模拟器上（本机 16 MiB / 16-way / 64 B 行，共 16,384 组），同步回放竞争同一块 L3 的 4 类区域：`MAIN_CODE`（主编码真实虚拟地址）、`GRAPH`（底层邻接表）、`REPLICA`（已选集合 $S$ 连续副本区）与 `META`（仅 $S \neq \emptyset$ 时启用的 `node_offsets[N]` 偏移索引表，如实核算百万节点 8 MiB 偏移索引表固定开销）。
+给定当前已选集合 $S \subseteq V$，结合组相联缓存架构原理[35]与面向图计算的缓存竞争建模思路[23]，核心引擎 `evaluate_under_S` 在基于虚拟地址页号哈希（`mix64`）近似 PIPT 物理页散列的组相联 LRU 模拟器上（对齐本机 16 MiB / 16-way / 64 B 行，共 16,384 组），同步回放竞争同一块 L3 的 4 类区域：`MAIN_CODE`（主编码真实虚拟地址）、`GRAPH`（底层邻接表）、`REPLICA`（已选集合 $S$ 连续副本区）与 `META`（仅 $S \neq \emptyset$ 时启用的 `node_offsets[N]` 偏移索引表，如实核算百万节点 8 MiB 偏移索引表固定开销）。
 
 为消除空白冷缓存单遍回放带来的大量冷启动强制缺失（如 SIFT-100K 的 `sample_1000` 上冷启动缺失占总缺失 67%，使冷回放命中率虚低至 84%，掩盖 94.76% 的稳态驻留特征），引擎采用两遍稳态回放：第一遍完整回放采样轨迹完成 L3 预热（不记账）；第二遍调用 `reset_stats_keep_warm()` 清零计数器但保留热缓存行与 LRU 时间戳，再回放一遍采样轨迹以精确还原在线稳态 L3 竞争态势。
 

@@ -10,3 +10,6 @@ __pycache__/
 
 # Personal RAG learning sandbox (unrelated to thesis main line)
 rag_learning/
+
+# Intermediate binary traces (exceed GitHub 100 MB limit)
+experiments/vsag/results/**/traces/
